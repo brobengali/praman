@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import os
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -9,14 +11,19 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .pramaan.benchmark_gen import generate_pramaan_bench
-from .pramaan.evaluator import run_full_benchmark_suite
-from .pramaan.patram_adapter import BenchmarkPatramAdapter, PatramVLMClient
-from .pramaan.pipeline import PipelineMode, run_verification_pipeline
-from .pramaan.selective_predictor import RiskThresholds
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BASE_DIR / "data" / "pramaan_bench"
+from pramaan.benchmark_gen import generate_pramaan_bench
+from pramaan.evaluator import run_full_benchmark_suite
+from pramaan.patram_adapter import BenchmarkPatramAdapter, PatramVLMClient
+from pramaan.pipeline import PipelineMode, run_verification_pipeline
+from pramaan.selective_predictor import RiskThresholds
+
+BASE_DIR = _HERE.parent
+IS_VERCEL = bool(os.getenv("VERCEL"))
+DATA_DIR = Path("/tmp/pramaan_bench") if IS_VERCEL else (BASE_DIR / "data" / "pramaan_bench")
 MANIFEST_PATH = DATA_DIR / "manifests.json"
 BENCHMARK_CACHE_PATH = DATA_DIR / "benchmark_results.json"
 
@@ -36,7 +43,8 @@ app.add_middleware(
 
 def _ensure_dataset() -> list[dict[str, Any]]:
     if not MANIFEST_PATH.exists():
-        return generate_pramaan_bench(DATA_DIR, total_docs=90, seed=42)
+        count = 30 if IS_VERCEL else 90
+        return generate_pramaan_bench(DATA_DIR, total_docs=count, seed=42)
     return json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
 
 
