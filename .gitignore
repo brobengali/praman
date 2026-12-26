@@ -9,6 +9,9 @@ venv/
 # Generated benchmark artifacts (auto-generated deterministically on startup)
 data/
 backend/data/
+outputs/.mplconfig/
+outputs/cache/
+outputs/crops/
 
 # Next.js / Node
 frontend/node_modules/
@@ -19,3 +22,5 @@ frontend/.env*.local
 # OS / IDE
 .DS_Store
 Thumbs.db
+
+.vercel

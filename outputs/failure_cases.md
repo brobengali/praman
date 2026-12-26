@@ -1,0 +1,64 @@
+# Pramaan-Stress Failure & Abstention Case Log (Held-Out Test Split)
+
+Generated automatically from `held_out_test` evaluation.
+
+- **PO-2026-0099** (`stamp_occlusion`, `extraction_error`) · field `total`: initial=`9560.0`, verified=`9560.0`, gt=`7060.0`, decision=`ABSTAIN`, status=`ABSTAINED`, risk=`0.95`
+  - Note: Targeted region re-read abstained (occluded/unreadable).
+- **INV-2026-0100** (`blurry_scan`, `extraction_error`) · field `total`: initial=`21389.0`, verified=`21389.0`, gt=`21389.0`, decision=`ABSTAIN`, status=`ABSTAINED`, risk=`0.95`
+  - Note: Targeted region re-read abstained (occluded/unreadable).
+- **PO-2026-0101** (`source_inconsistency`, `source_inconsistency`) · field `total`: initial=`14940.0`, verified=`14940.0`, gt=`14940.0`, decision=`REVIEW`, status=`SOURCE_DISCREPANCY`, risk=`0.5225`
+  - Note: Targeted retry confirmed printed value; discrepancy is in the source document.
+- **PO-2026-0105** (`stamp_occlusion`, `extraction_error`) · field `total`: initial=`43492.0`, verified=`43492.0`, gt=`40992.0`, decision=`ABSTAIN`, status=`ABSTAINED`, risk=`0.95`
+  - Note: Targeted region re-read abstained (occluded/unreadable).
+- **INV-2026-0106** (`blurry_scan`, `extraction_error`) · field `tax_amount`: initial=`14184.0`, verified=`14184.0`, gt=`13824.0`, decision=`REVIEW`, status=`REVIEW`, risk=`0.4867`
+- **INV-2026-0106** (`blurry_scan`, `extraction_error`) · field `total`: initial=`90624.0`, verified=`90624.0`, gt=`90624.0`, decision=`ABSTAIN`, status=`ABSTAINED`, risk=`0.95`
+  - Note: Targeted region re-read abstained (occluded/unreadable).
+- **PO-2026-0107** (`source_inconsistency`, `source_inconsistency`) · field `total`: initial=`12252.0`, verified=`12252.0`, gt=`12252.0`, decision=`REVIEW`, status=`SOURCE_DISCREPANCY`, risk=`0.5225`
+  - Note: Targeted retry confirmed printed value; discrepancy is in the source document.
+- **PO-2026-0111** (`stamp_occlusion`, `extraction_error`) · field `total`: initial=`48868.0`, verified=`48868.0`, gt=`46368.0`, decision=`ABSTAIN`, status=`ABSTAINED`, risk=`0.95`
+  - Note: Targeted region re-read abstained (occluded/unreadable).
+- **INV-2026-0112** (`blurry_scan`, `extraction_error`) · field `total`: initial=`25842.0`, verified=`25842.0`, gt=`25842.0`, decision=`ABSTAIN`, status=`ABSTAINED`, risk=`0.95`
+  - Note: Targeted region re-read abstained (occluded/unreadable).
+- **PO-2026-0113** (`source_inconsistency`, `source_inconsistency`) · field `total`: initial=`23396.0`, verified=`23396.0`, gt=`23396.0`, decision=`REVIEW`, status=`SOURCE_DISCREPANCY`, risk=`0.5225`
+  - Note: Targeted retry confirmed printed value; discrepancy is in the source document.
+- **PO-2026-0117** (`stamp_occlusion`, `extraction_error`) · field `total`: initial=`22660.0`, verified=`22660.0`, gt=`20160.0`, decision=`ABSTAIN`, status=`ABSTAINED`, risk=`0.95`
+  - Note: Targeted region re-read abstained (occluded/unreadable).
+- **INV-2026-0118** (`blurry_scan`, `extraction_error`) · field `tax_amount`: initial=`6543.0`, verified=`6543.0`, gt=`6183.0`, decision=`REVIEW`, status=`REVIEW`, risk=`0.4969`
+- **INV-2026-0118** (`blurry_scan`, `extraction_error`) · field `total`: initial=`40533.0`, verified=`40533.0`, gt=`40533.0`, decision=`ABSTAIN`, status=`ABSTAINED`, risk=`0.95`
+  - Note: Targeted region re-read abstained (occluded/unreadable).
+- **PO-2026-0119** (`source_inconsistency`, `source_inconsistency`) · field `total`: initial=`5980.0`, verified=`5980.0`, gt=`5980.0`, decision=`REVIEW`, status=`SOURCE_DISCREPANCY`, risk=`0.5225`
+  - Note: Targeted retry confirmed printed value; discrepancy is in the source document.
+- **PO-2026-0123** (`stamp_occlusion`, `extraction_error`) · field `total`: initial=`14096.0`, verified=`14096.0`, gt=`11596.0`, decision=`ABSTAIN`, status=`ABSTAINED`, risk=`0.95`
+  - Note: Targeted region re-read abstained (occluded/unreadable).
+- **INV-2026-0124** (`blurry_scan`, `extraction_error`) · field `tax_amount`: initial=`9189.0`, verified=`9189.0`, gt=`8829.0`, decision=`REVIEW`, status=`REVIEW`, risk=`0.4958`
+- **INV-2026-0124** (`blurry_scan`, `extraction_error`) · field `total`: initial=`57379.0`, verified=`57379.0`, gt=`57379.0`, decision=`ABSTAIN`, status=`ABSTAINED`, risk=`0.95`
+  - Note: Targeted region re-read abstained (occluded/unreadable).
+- **PO-2026-0125** (`source_inconsistency`, `source_inconsistency`) · field `total`: initial=`38240.0`, verified=`38240.0`, gt=`38240.0`, decision=`REVIEW`, status=`SOURCE_DISCREPANCY`, risk=`0.5225`
+  - Note: Targeted retry confirmed printed value; discrepancy is in the source document.
+- **PO-2026-0129** (`stamp_occlusion`, `extraction_error`) · field `total`: initial=`41928.0`, verified=`41928.0`, gt=`39428.0`, decision=`ABSTAIN`, status=`ABSTAINED`, risk=`0.95`
+  - Note: Targeted region re-read abstained (occluded/unreadable).
+- **INV-2026-0130** (`blurry_scan`, `extraction_error`) · field `tax_amount`: initial=`5472.0`, verified=`5472.0`, gt=`5112.0`, decision=`REVIEW`, status=`REVIEW`, risk=`0.4938`
+- **INV-2026-0130** (`blurry_scan`, `extraction_error`) · field `total`: initial=`33012.0`, verified=`33012.0`, gt=`33012.0`, decision=`ABSTAIN`, status=`ABSTAINED`, risk=`0.95`
+  - Note: Targeted region re-read abstained (occluded/unreadable).
+- **PO-2026-0131** (`source_inconsistency`, `source_inconsistency`) · field `total`: initial=`17128.0`, verified=`17128.0`, gt=`17128.0`, decision=`REVIEW`, status=`SOURCE_DISCREPANCY`, risk=`0.5225`
+  - Note: Targeted retry confirmed printed value; discrepancy is in the source document.
+- **PO-2026-0135** (`stamp_occlusion`, `extraction_error`) · field `total`: initial=`24172.0`, verified=`24172.0`, gt=`21672.0`, decision=`ABSTAIN`, status=`ABSTAINED`, risk=`0.95`
+  - Note: Targeted region re-read abstained (occluded/unreadable).
+- **INV-2026-0136** (`blurry_scan`, `extraction_error`) · field `total`: initial=`11328.0`, verified=`11328.0`, gt=`11328.0`, decision=`ABSTAIN`, status=`ABSTAINED`, risk=`0.95`
+  - Note: Targeted region re-read abstained (occluded/unreadable).
+- **PO-2026-0137** (`source_inconsistency`, `source_inconsistency`) · field `total`: initial=`9904.0`, verified=`9904.0`, gt=`9904.0`, decision=`REVIEW`, status=`SOURCE_DISCREPANCY`, risk=`0.5225`
+  - Note: Targeted retry confirmed printed value; discrepancy is in the source document.
+- **PO-2026-0141** (`stamp_occlusion`, `extraction_error`) · field `total`: initial=`55592.0`, verified=`55592.0`, gt=`53092.0`, decision=`ABSTAIN`, status=`ABSTAINED`, risk=`0.95`
+  - Note: Targeted region re-read abstained (occluded/unreadable).
+- **INV-2026-0142** (`blurry_scan`, `extraction_error`) · field `tax_amount`: initial=`6741.0`, verified=`6741.0`, gt=`6381.0`, decision=`REVIEW`, status=`REVIEW`, risk=`0.4972`
+- **INV-2026-0142** (`blurry_scan`, `extraction_error`) · field `total`: initial=`41331.0`, verified=`41331.0`, gt=`41331.0`, decision=`ABSTAIN`, status=`ABSTAINED`, risk=`0.95`
+  - Note: Targeted region re-read abstained (occluded/unreadable).
+- **PO-2026-0143** (`source_inconsistency`, `source_inconsistency`) · field `total`: initial=`8220.0`, verified=`8220.0`, gt=`8220.0`, decision=`REVIEW`, status=`SOURCE_DISCREPANCY`, risk=`0.5225`
+  - Note: Targeted retry confirmed printed value; discrepancy is in the source document.
+- **PO-2026-0147** (`stamp_occlusion`, `extraction_error`) · field `total`: initial=`58224.0`, verified=`58224.0`, gt=`55724.0`, decision=`ABSTAIN`, status=`ABSTAINED`, risk=`0.95`
+  - Note: Targeted region re-read abstained (occluded/unreadable).
+- **INV-2026-0148** (`blurry_scan`, `extraction_error`) · field `tax_amount`: initial=`14553.0`, verified=`14553.0`, gt=`14193.0`, decision=`REVIEW`, status=`REVIEW`, risk=`0.4889`
+- **INV-2026-0148** (`blurry_scan`, `extraction_error`) · field `total`: initial=`93043.0`, verified=`93043.0`, gt=`93043.0`, decision=`ABSTAIN`, status=`ABSTAINED`, risk=`0.95`
+  - Note: Targeted region re-read abstained (occluded/unreadable).
+- **PO-2026-0149** (`source_inconsistency`, `source_inconsistency`) · field `total`: initial=`13596.0`, verified=`13596.0`, gt=`13596.0`, decision=`REVIEW`, status=`SOURCE_DISCREPANCY`, risk=`0.5225`
+  - Note: Targeted retry confirmed printed value; discrepancy is in the source document.

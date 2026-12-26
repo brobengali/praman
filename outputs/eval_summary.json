@@ -1,0 +1,429 @@
+{
+  "dataset": "Pramaan-Stress",
+  "total_pages": 150,
+  "calibration_pages": 38,
+  "held_out_test_pages": 52,
+  "is_mock": true,
+  "calibration": {
+    "threshold": 0.45,
+    "ser_point": 0.0,
+    "ser_ci_low": 0.0,
+    "ser_ci_high": 1.79,
+    "ci_method": "clopper_pearson",
+    "coverage": 89.47
+  },
+  "calibrated_thresholds": {
+    "accept_max_risk": 0.45,
+    "abstain_min_risk": 0.65
+  },
+  "ablations": [
+    {
+      "documents": 52,
+      "total_fields": 312,
+      "silent_error_counts": "35/312",
+      "silent_error_rate_pct": 11.22,
+      "silent_error_rate_ci95": [
+        8.97,
+        13.14
+      ],
+      "silent_error_rate_ci_method": "bootstrap",
+      "coverage_pct": 100.0,
+      "coverage_ci95": [
+        100.0,
+        100.0
+      ],
+      "coverage_ci_method": "bootstrap",
+      "accepted_field_accuracy_pct": 88.78,
+      "error_detection_recall_pct": 0.0,
+      "error_detection_recall_ci95": [
+        0.0,
+        10.0
+      ],
+      "error_detection_recall_ci_method": "clopper_pearson",
+      "false_correction_rate_pct": 0.0,
+      "false_correction_rate_ci95": [
+        0.0,
+        0.0
+      ],
+      "false_correction_rate_ci_method": "clopper_pearson",
+      "avg_patram_calls_per_doc": 1.0,
+      "avg_latency_ms": 4.98,
+      "doc_exact_match_pct": 32.69,
+      "doc_accept_rate_pct": 100.0,
+      "retry_trigger_rate_pct": 0.0,
+      "retry_resolution_rate_pct": 0.0,
+      "retry_calls_total": 0,
+      "corrected_fields_count": 0,
+      "correction_counts_by_source": {
+        "targeted_retry": 0,
+        "hard_rule_correction": 0,
+        "source_inconsistency_handling": 0,
+        "other": 0
+      },
+      "source_inconsistency_silently_corrected": 0,
+      "mode": "B0",
+      "is_mock": true
+    },
+    {
+      "documents": 52,
+      "total_fields": 312,
+      "silent_error_counts": "18/312",
+      "silent_error_rate_pct": 5.77,
+      "silent_error_rate_ci95": [
+        3.85,
+        8.01
+      ],
+      "silent_error_rate_ci_method": "bootstrap",
+      "coverage_pct": 100.0,
+      "coverage_ci95": [
+        100.0,
+        100.0
+      ],
+      "coverage_ci_method": "bootstrap",
+      "accepted_field_accuracy_pct": 94.23,
+      "error_detection_recall_pct": 0.0,
+      "error_detection_recall_ci95": [
+        0.0,
+        18.53
+      ],
+      "error_detection_recall_ci_method": "clopper_pearson",
+      "false_correction_rate_pct": 0.0,
+      "false_correction_rate_ci95": [
+        0.0,
+        0.0
+      ],
+      "false_correction_rate_ci_method": "clopper_pearson",
+      "avg_patram_calls_per_doc": 1.0,
+      "avg_latency_ms": 4.8,
+      "doc_exact_match_pct": 65.38,
+      "doc_accept_rate_pct": 100.0,
+      "retry_trigger_rate_pct": 0.0,
+      "retry_resolution_rate_pct": 0.0,
+      "retry_calls_total": 0,
+      "corrected_fields_count": 0,
+      "correction_counts_by_source": {
+        "targeted_retry": 0,
+        "hard_rule_correction": 0,
+        "source_inconsistency_handling": 0,
+        "other": 0
+      },
+      "source_inconsistency_silently_corrected": 0,
+      "mode": "B1",
+      "is_mock": true
+    },
+    {
+      "documents": 52,
+      "total_fields": 312,
+      "silent_error_counts": "6/282",
+      "silent_error_rate_pct": 2.13,
+      "silent_error_rate_ci95": [
+        0.78,
+        4.57
+      ],
+      "silent_error_rate_ci_method": "clopper_pearson",
+      "coverage_pct": 90.38,
+      "coverage_ci95": [
+        87.5,
+        93.27
+      ],
+      "coverage_ci_method": "bootstrap",
+      "accepted_field_accuracy_pct": 97.87,
+      "error_detection_recall_pct": 66.67,
+      "error_detection_recall_ci95": [
+        40.99,
+        86.66
+      ],
+      "error_detection_recall_ci_method": "clopper_pearson",
+      "false_correction_rate_pct": 0.0,
+      "false_correction_rate_ci95": [
+        0.0,
+        0.0
+      ],
+      "false_correction_rate_ci_method": "clopper_pearson",
+      "avg_patram_calls_per_doc": 1.0,
+      "avg_latency_ms": 4.8,
+      "doc_exact_match_pct": 65.38,
+      "doc_accept_rate_pct": 48.08,
+      "retry_trigger_rate_pct": 0.0,
+      "retry_resolution_rate_pct": 0.0,
+      "retry_calls_total": 0,
+      "corrected_fields_count": 0,
+      "correction_counts_by_source": {
+        "targeted_retry": 0,
+        "hard_rule_correction": 0,
+        "source_inconsistency_handling": 0,
+        "other": 0
+      },
+      "source_inconsistency_silently_corrected": 0,
+      "mode": "B2",
+      "is_mock": true
+    },
+    {
+      "documents": 52,
+      "total_fields": 312,
+      "silent_error_counts": "0/276",
+      "silent_error_rate_pct": 0.0,
+      "silent_error_rate_ci95": [
+        0.0,
+        1.33
+      ],
+      "silent_error_rate_ci_method": "clopper_pearson",
+      "coverage_pct": 88.46,
+      "coverage_ci95": [
+        84.94,
+        91.99
+      ],
+      "coverage_ci_method": "bootstrap",
+      "accepted_field_accuracy_pct": 100.0,
+      "error_detection_recall_pct": 100.0,
+      "error_detection_recall_ci95": [
+        81.47,
+        100.0
+      ],
+      "error_detection_recall_ci_method": "clopper_pearson",
+      "false_correction_rate_pct": 0.0,
+      "false_correction_rate_ci95": [
+        0.0,
+        0.0
+      ],
+      "false_correction_rate_ci_method": "clopper_pearson",
+      "avg_patram_calls_per_doc": 1.0,
+      "avg_latency_ms": 172.14,
+      "doc_exact_match_pct": 65.38,
+      "doc_accept_rate_pct": 48.08,
+      "retry_trigger_rate_pct": 0.0,
+      "retry_resolution_rate_pct": 0.0,
+      "retry_calls_total": 0,
+      "corrected_fields_count": 0,
+      "correction_counts_by_source": {
+        "targeted_retry": 0,
+        "hard_rule_correction": 0,
+        "source_inconsistency_handling": 0,
+        "other": 0
+      },
+      "source_inconsistency_silently_corrected": 0,
+      "mode": "B3",
+      "is_mock": true
+    },
+    {
+      "documents": 52,
+      "total_fields": 312,
+      "silent_error_counts": "0/279",
+      "silent_error_rate_pct": 0.0,
+      "silent_error_rate_ci95": [
+        0.0,
+        1.31
+      ],
+      "silent_error_rate_ci_method": "clopper_pearson",
+      "coverage_pct": 89.42,
+      "coverage_ci95": [
+        86.54,
+        92.63
+      ],
+      "coverage_ci_method": "bootstrap",
+      "accepted_field_accuracy_pct": 100.0,
+      "error_detection_recall_pct": 100.0,
+      "error_detection_recall_ci95": [
+        81.47,
+        100.0
+      ],
+      "error_detection_recall_ci_method": "clopper_pearson",
+      "false_correction_rate_pct": 0.0,
+      "false_correction_rate_ci95": [
+        0.0,
+        70.76
+      ],
+      "false_correction_rate_ci_method": "clopper_pearson",
+      "avg_patram_calls_per_doc": 1.58,
+      "avg_latency_ms": 192.75,
+      "doc_exact_match_pct": 71.15,
+      "doc_accept_rate_pct": 48.08,
+      "retry_trigger_rate_pct": 9.62,
+      "retry_resolution_rate_pct": 10.0,
+      "retry_calls_total": 30,
+      "corrected_fields_count": 3,
+      "correction_counts_by_source": {
+        "targeted_retry": 3,
+        "hard_rule_correction": 0,
+        "source_inconsistency_handling": 0,
+        "other": 0
+      },
+      "source_inconsistency_silently_corrected": 0,
+      "mode": "B4",
+      "is_mock": true
+    }
+  ],
+  "risk_coverage_curve": [
+    {
+      "threshold": 0.05,
+      "coverage": 73.25,
+      "accepted_accuracy": 100.0,
+      "silent_error_rate": 0.0,
+      "ser_ci_low": 0.0,
+      "ser_ci_high": 2.18,
+      "ci_method": "clopper_pearson"
+    },
+    {
+      "threshold": 0.1,
+      "coverage": 73.25,
+      "accepted_accuracy": 100.0,
+      "silent_error_rate": 0.0,
+      "ser_ci_low": 0.0,
+      "ser_ci_high": 2.18,
+      "ci_method": "clopper_pearson"
+    },
+    {
+      "threshold": 0.15,
+      "coverage": 78.95,
+      "accepted_accuracy": 100.0,
+      "silent_error_rate": 0.0,
+      "ser_ci_low": 0.0,
+      "ser_ci_high": 2.03,
+      "ci_method": "clopper_pearson"
+    },
+    {
+      "threshold": 0.2,
+      "coverage": 78.95,
+      "accepted_accuracy": 100.0,
+      "silent_error_rate": 0.0,
+      "ser_ci_low": 0.0,
+      "ser_ci_high": 2.03,
+      "ci_method": "clopper_pearson"
+    },
+    {
+      "threshold": 0.25,
+      "coverage": 78.95,
+      "accepted_accuracy": 100.0,
+      "silent_error_rate": 0.0,
+      "ser_ci_low": 0.0,
+      "ser_ci_high": 2.03,
+      "ci_method": "clopper_pearson"
+    },
+    {
+      "threshold": 0.3,
+      "coverage": 78.95,
+      "accepted_accuracy": 100.0,
+      "silent_error_rate": 0.0,
+      "ser_ci_low": 0.0,
+      "ser_ci_high": 2.03,
+      "ci_method": "clopper_pearson"
+    },
+    {
+      "threshold": 0.35,
+      "coverage": 87.28,
+      "accepted_accuracy": 100.0,
+      "silent_error_rate": 0.0,
+      "ser_ci_low": 0.0,
+      "ser_ci_high": 1.84,
+      "ci_method": "clopper_pearson"
+    },
+    {
+      "threshold": 0.4,
+      "coverage": 89.47,
+      "accepted_accuracy": 100.0,
+      "silent_error_rate": 0.0,
+      "ser_ci_low": 0.0,
+      "ser_ci_high": 1.79,
+      "ci_method": "clopper_pearson"
+    },
+    {
+      "threshold": 0.45,
+      "coverage": 89.47,
+      "accepted_accuracy": 100.0,
+      "silent_error_rate": 0.0,
+      "ser_ci_low": 0.0,
+      "ser_ci_high": 1.79,
+      "ci_method": "clopper_pearson"
+    },
+    {
+      "threshold": 0.5,
+      "coverage": 90.35,
+      "accepted_accuracy": 99.03,
+      "silent_error_rate": 0.97,
+      "ser_ci_low": 0.12,
+      "ser_ci_high": 3.46,
+      "ci_method": "clopper_pearson"
+    },
+    {
+      "threshold": 0.55,
+      "coverage": 90.35,
+      "accepted_accuracy": 99.03,
+      "silent_error_rate": 0.97,
+      "ser_ci_low": 0.12,
+      "ser_ci_high": 3.46,
+      "ci_method": "clopper_pearson"
+    },
+    {
+      "threshold": 0.6,
+      "coverage": 90.35,
+      "accepted_accuracy": 99.03,
+      "silent_error_rate": 0.97,
+      "ser_ci_low": 0.12,
+      "ser_ci_high": 3.46,
+      "ci_method": "clopper_pearson"
+    },
+    {
+      "threshold": 0.65,
+      "coverage": 90.35,
+      "accepted_accuracy": 99.03,
+      "silent_error_rate": 0.97,
+      "ser_ci_low": 0.12,
+      "ser_ci_high": 3.46,
+      "ci_method": "clopper_pearson"
+    },
+    {
+      "threshold": 0.7,
+      "coverage": 90.35,
+      "accepted_accuracy": 99.03,
+      "silent_error_rate": 0.97,
+      "ser_ci_low": 0.12,
+      "ser_ci_high": 3.46,
+      "ci_method": "clopper_pearson"
+    },
+    {
+      "threshold": 0.75,
+      "coverage": 90.35,
+      "accepted_accuracy": 99.03,
+      "silent_error_rate": 0.97,
+      "ser_ci_low": 0.12,
+      "ser_ci_high": 3.46,
+      "ci_method": "clopper_pearson"
+    },
+    {
+      "threshold": 0.8,
+      "coverage": 90.35,
+      "accepted_accuracy": 99.03,
+      "silent_error_rate": 0.97,
+      "ser_ci_low": 0.12,
+      "ser_ci_high": 3.46,
+      "ci_method": "clopper_pearson"
+    },
+    {
+      "threshold": 0.85,
+      "coverage": 90.35,
+      "accepted_accuracy": 99.03,
+      "silent_error_rate": 0.97,
+      "ser_ci_low": 0.12,
+      "ser_ci_high": 3.46,
+      "ci_method": "clopper_pearson"
+    },
+    {
+      "threshold": 0.9,
+      "coverage": 90.35,
+      "accepted_accuracy": 99.03,
+      "silent_error_rate": 0.97,
+      "ser_ci_low": 0.12,
+      "ser_ci_high": 3.46,
+      "ci_method": "clopper_pearson"
+    },
+    {
+      "threshold": 0.95,
+      "coverage": 90.35,
+      "accepted_accuracy": 99.03,
+      "silent_error_rate": 0.97,
+      "ser_ci_low": 0.12,
+      "ser_ci_high": 3.46,
+      "ci_method": "clopper_pearson"
+    }
+  ]
+}

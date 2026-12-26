@@ -1,0 +1,54 @@
+seed: 20261226
+
+model:
+  model_id: "bharatgenai/Patram1.5-7B"
+  device: "auto"
+  quantization: "bf16" # or "4bit" when VRAM < 24GB
+  max_new_tokens: 1024
+  temperature: 0.0
+  mock_mode: true # Automatically overridden if MOCK_PATRAM=0 and GPU/endpoint is available
+  cache_dir: "outputs/cache"
+  raw_log_path: "outputs/raw_patram_calls.jsonl"
+
+dataset:
+  name: "Pramaan-Stress"
+  total_pages: 150
+  data_dir: "data/pramaan_stress"
+  splits:
+    development: 0.40   # 60 pages
+    calibration: 0.25   # 37 pages
+    held_out_test: 0.35 # 53 pages (unseen templates)
+  corruptions:
+    - "clean"
+    - "missing_decimal"
+    - "similar_char"
+    - "stamp_occlusion"
+    - "blurry_scan"
+    - "source_inconsistency"
+
+verification:
+  arithmetic_tolerance: 1.0
+  tax_rate_tolerance: 0.015
+  enable_targeted_retry: true
+  max_retries_per_field: 1
+
+calibration:
+  target_accepted_accuracy: 0.98
+  target_silent_error_rate: 0.02
+  bootstrap_resamples: 1000
+
+selective:
+  sharpness_risk:
+    sharp_threshold: 250.0 # calibrated on MOCK images; recalibrate on REAL
+    max_risk: 0.35         # calibrated on MOCK images; recalibrate on REAL
+  plausibility_risk:
+    high_value_threshold: 1000000.0 # calibrated on MOCK images; recalibrate on REAL
+    high_value_risk: 0.12           # calibrated on MOCK images; recalibrate on REAL
+
+outputs:
+  dir: "outputs"
+  eval_summary: "outputs/eval_summary.json"
+  risk_coverage_csv: "outputs/risk_coverage.csv"
+  ablations_csv: "outputs/ablations.csv"
+  failure_cases_md: "outputs/failure_cases.md"
+  charts_dir: "outputs/charts"

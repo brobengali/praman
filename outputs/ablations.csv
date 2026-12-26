@@ -1,0 +1,6 @@
+mode,documents,total_fields,silent_error_rate_pct,silent_error_rate_ci95,coverage_pct,coverage_ci95,accepted_field_accuracy_pct,error_detection_recall_pct,false_correction_rate_pct,avg_patram_calls_per_doc,avg_latency_ms,is_mock
+B0,52,312,11.22,"[8.97, 13.14]",100.0,"[100.0, 100.0]",88.78,0.0,0.0,1.0,4.98,True
+B1,52,312,5.77,"[3.85, 8.01]",100.0,"[100.0, 100.0]",94.23,0.0,0.0,1.0,4.8,True
+B2,52,312,2.13,"[0.78, 4.57]",90.38,"[87.5, 93.27]",97.87,66.67,0.0,1.0,4.8,True
+B3,52,312,0.0,"[0.0, 1.33]",88.46,"[84.94, 91.99]",100.0,100.0,0.0,1.0,172.14,True
+B4,52,312,0.0,"[0.0, 1.31]",89.42,"[86.54, 92.63]",100.0,100.0,0.0,1.58,192.75,True
