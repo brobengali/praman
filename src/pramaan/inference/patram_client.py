@@ -177,8 +177,10 @@ class PatramClient:
                     }
                 ],
             }
+            api_key = os.getenv("PATRAM_API_KEY")
+            headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
             with httpx.Client(timeout=60.0) as client:
-                r = client.post(f"{vllm_url.rstrip('/')}/chat/completions", json=payload)
+                r = client.post(f"{vllm_url.rstrip('/')}/chat/completions", json=payload, headers=headers)
                 r.raise_for_status()
                 return r.json()["choices"][0]["message"]["content"]
 
