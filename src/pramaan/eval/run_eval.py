@@ -112,6 +112,7 @@ def _run_smoke_test(cfg: dict[str, Any], records: list[dict[str, Any]]) -> None:
         "Extract invoice/PO JSON with keys: vendor_name, gstin, document_number, "
         "issue_date, due_date, line_items, subtotal, tax_rate, tax_amount, discount, total."
     )
+    smoke_results = []
     for rec in dev_records:
         t0 = time.perf_counter()
         resp = client.predict(
@@ -119,11 +120,27 @@ def _run_smoke_test(cfg: dict[str, Any], records: list[dict[str, Any]]) -> None:
             prompt=prompt,
             doc_id=rec["doc_id"],
             prompt_variant="improved",
+            bypass_cache=True,
         )
         wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-        print(f"\n=== SMOKE TEST: {rec['doc_id']} (wall_clock_ms={wall_ms}) ===")
+        print(f"\n=== SMOKE TEST (FRESH REAL): {rec['doc_id']} (wall_clock_ms={wall_ms}, cache_hit={resp.cache_hit}) ===")
         print("RAW_OUTPUT:", resp.raw_output)
         print("PARSED_JSON:", json.dumps(resp.parsed_json, indent=2))
+        smoke_results.append(
+            {
+                "doc_id": rec["doc_id"],
+                "wall_clock_ms": wall_ms,
+                "cache_hit": resp.cache_hit,
+                "is_mock": resp.is_mock,
+                "execution_mode": "live",
+                "raw_output": resp.raw_output,
+                "parsed_json": resp.parsed_json,
+            }
+        )
+    out_smoke = Path(cfg["outputs"]["dir"]) / "smoke_test_real.json"
+    out_smoke.parent.mkdir(parents=True, exist_ok=True)
+    out_smoke.write_text(json.dumps(smoke_results, indent=2), encoding="utf-8")
+    print(f"\nSaved fresh real smoke-test results to {out_smoke}")
 
 
 def main() -> None:

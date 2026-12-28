@@ -34,6 +34,7 @@ class PatramClient:
     def __init__(
         self,
         model_id: str | None = None,
+        revision: str | None = None,
         device: str | None = None,
         quantization: str = "bf16",
         cache_dir: str | Path | None = None,
@@ -43,6 +44,7 @@ class PatramClient:
         temperature: float = 0.0,
     ) -> None:
         self.model_id = model_id or os.getenv("PATRAM_MODEL_ID", "bharatgenai/Patram1.5-7B")
+        self.revision = revision or os.getenv("PATRAM_REVISION")
         self.device = device or os.getenv("DEVICE", "auto")
         self.quantization = quantization
         self.cache_dir = Path(cache_dir or os.getenv("CACHE_DIR", "outputs/cache"))
@@ -142,19 +144,39 @@ class PatramClient:
         if self._model is not None:
             return
         import torch  # type: ignore
-        from transformers import AutoModelForVision2Seq, AutoProcessor  # type: ignore
+        from huggingface_hub import HfApi  # type: ignore
+        from transformers import AutoModelForImageTextToText, AutoProcessor  # type: ignore
 
         token = os.getenv("HF_TOKEN")
-        kwargs: dict[str, Any] = {"token": token, "device_map": self.device}
+        if not self.revision:
+            # Resolve and pin exact commit SHA before loading with trust_remote_code=True
+            info = HfApi(token=token).model_info(self.model_id)
+            self.revision = info.sha
+            print(f"Pinned {self.model_id} revision: {self.revision}")
+
+        kwargs: dict[str, Any] = {
+            "token": token,
+            "revision": self.revision,
+            "device_map": self.device,
+            "trust_remote_code": True,
+        }
         if self.quantization == "4bit":
             from transformers import BitsAndBytesConfig  # type: ignore
 
-            kwargs["quantization_config"] = BitsAndBytesConfig(load_in_4bit=True)
+            kwargs["quantization_config"] = BitsAndBytesConfig(
+                load_in_4bit=True,
+                bnb_4bit_compute_dtype=torch.bfloat16,
+            )
         else:
             kwargs["torch_dtype"] = torch.bfloat16
 
-        self._processor = AutoProcessor.from_pretrained(self.model_id, token=token)
-        self._model = AutoModelForVision2Seq.from_pretrained(self.model_id, **kwargs)
+        self._processor = AutoProcessor.from_pretrained(
+            self.model_id,
+            token=token,
+            revision=self.revision,
+            trust_remote_code=True,
+        )
+        self._model = AutoModelForImageTextToText.from_pretrained(self.model_id, **kwargs)
 
     def _infer_real(self, image_path: Path, prompt: str) -> str:
         vllm_url = os.getenv("PATRAM_VLLM_URL")
@@ -241,6 +263,7 @@ class PatramClient:
         doc_id: str | None = None,
         prompt_variant: str = "vanilla",
         region_field: str | None = None,
+        bypass_cache: bool = False,
     ) -> PatramResponse:
         t0 = time.perf_counter()
         region_tag = region_field or "full"
@@ -248,7 +271,7 @@ class PatramClient:
         cache_file = self.cache_dir / f"{cache_key}.json"
 
         expected_mode = "mock" if self.mock_mode else "real"
-        if cache_file.exists():
+        if not bypass_cache and cache_file.exists():
             cached = json.loads(cache_file.read_text(encoding="utf-8"))
             if cached.get("mode") == expected_mode and cached.get("is_mock") == self.mock_mode:
                 latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
