@@ -1,31 +1,50 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   BarChart3,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   FileText,
   GitBranch,
+  PanelLeftClose,
+  PanelLeftOpen,
   Play,
+  RefreshCw,
+  Settings2,
   ShieldAlert,
   ShieldCheck,
+  X,
 } from "lucide-react";
 import { BenchmarkView } from "@/components/BenchmarkView";
 import { ConstraintGraphView } from "@/components/ConstraintGraphView";
 import { DocumentCanvas } from "@/components/DocumentCanvas";
+import { EvidenceModal } from "@/components/EvidenceModal";
+import { VerificationSummaryCard } from "@/components/VerificationSummaryCard";
+import {
+  CORRUPTION_LABELS,
+  EXECUTION_MODE_META,
+  MODE_LABELS,
+  STATUS_LABELS,
+} from "@/lib/labels";
 import type {
   BenchmarkResponse,
   DocumentSummary,
+  DocumentsListResponse,
+  EvidenceBackedField,
+  ExecutionMode,
+  FieldStatus,
   PipelineMode,
   VerificationResult,
 } from "@/lib/types";
 
-type Tab = "inspector" | "graph" | "benchmark";
+type Tab = "verify" | "how_it_works" | "performance";
 
-const STATUS_BADGE: Record<string, string> = {
+const STATUS_BADGE: Record<FieldStatus, string> = {
   ACCEPTED: "border-emerald-200 bg-emerald-50 text-emerald-800",
-  CORRECTED: "border-amber-200 bg-amber-50 text-amber-800",
+  CORRECTED: "border-amber-200 bg-amber-50 text-amber-900",
   ABSTAINED: "border-red-200 bg-red-50 text-red-800",
   SOURCE_DISCREPANCY: "border-red-200 bg-red-50 text-red-800",
 };
@@ -36,22 +55,46 @@ const DECISION_BADGE: Record<string, string> = {
   ABSTAIN: "border-red-300 bg-red-50 text-red-900",
 };
 
+const STATUS_ORDER: Record<FieldStatus, number> = {
+  SOURCE_DISCREPANCY: 0,
+  ABSTAINED: 1,
+  CORRECTED: 2,
+  ACCEPTED: 3,
+};
+
 export default function PramaanWorkspace() {
-  const [tab, setTab] = useState<Tab>("inspector");
+  const [tab, setTab] = useState<Tab>("verify");
+  const [showIntro, setShowIntro] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+
   const [docs, setDocs] = useState<DocumentSummary[]>([]);
+  const [docsLoading, setDocsLoading] = useState(true);
+  const [docsError, setDocsError] = useState<string | null>(null);
+  const [executionMode, setExecutionMode] = useState<ExecutionMode>("synthetic");
+
   const [selectedDocId, setSelectedDocId] = useState<string>("INV-2026-0042");
   const [mode, setMode] = useState<PipelineMode>("B4");
   const [acceptMaxRisk, setAcceptMaxRisk] = useState(0.25);
   const [abstainMinRisk, setAbstainMinRisk] = useState(0.6);
 
   const [result, setResult] = useState<VerificationResult | null>(null);
-  const [selectedField, setSelectedField] = useState<string | null>("invoice_total");
-  const [ledgerView, setLedgerView] = useState<"ledger" | "json" | "trace">("ledger");
   const [verifying, setVerifying] = useState(false);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
+
+  const [selectedField, setSelectedField] = useState<string | null>("invoice_total");
+  const [ledgerView, setLedgerView] = useState<"results" | "history" | "raw">("results");
+  const [showAcceptedFields, setShowAcceptedFields] = useState(false);
+  const [modalField, setModalField] = useState<EvidenceBackedField | null>(null);
 
   const [benchmark, setBenchmark] = useState<BenchmarkResponse | null>(null);
   const [benchLoading, setBenchLoading] = useState(false);
+  const [benchError, setBenchError] = useState<string | null>(null);
   const [benchSplit, setBenchSplit] = useState("");
+
+  // Race-condition protection for rapid document switching
+  const abortRef = useRef<AbortController | null>(null);
+  const reqIdRef = useRef(0);
 
   const verifyDoc = useCallback(
     async (
@@ -60,215 +103,485 @@ export default function PramaanWorkspace() {
       maxRisk = acceptMaxRisk,
       minRisk = abstainMinRisk
     ) => {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      const myReqId = ++reqIdRef.current;
+
       setVerifying(true);
+      setVerifyError(null);
       try {
         const res = await fetch(`/api/documents/${docId}/verify`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
             mode: runMode,
             accept_max_risk: maxRisk,
             abstain_min_risk: minRisk,
           }),
         });
-        if (res.ok) {
-          const data: VerificationResult = await res.json();
-          setResult(data);
-          const interesting =
-            data.fields.find((f) => f.status !== "ACCEPTED") ??
-            data.fields.find((f) => f.field === "invoice_total") ??
-            data.fields[0];
-          if (interesting) setSelectedField(interesting.field);
+        if (!res.ok) {
+          throw new Error(`Verification request failed (${res.status})`);
         }
+        const data: VerificationResult = await res.json();
+        if (myReqId !== reqIdRef.current) return;
+
+        setResult(data);
+        if (data.execution_mode) setExecutionMode(data.execution_mode);
+        setShowAcceptedFields(false);
+
+        const sorted = [...data.fields].sort(
+          (a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]
+        );
+        const topIssue =
+          sorted.find((f) => f.status !== "ACCEPTED") ??
+          sorted.find((f) => f.field === "invoice_total") ??
+          sorted[0];
+        if (topIssue) setSelectedField(topIssue.field);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (myReqId !== reqIdRef.current) return;
+        setVerifyError(err instanceof Error ? err.message : "Failed to verify document");
       } finally {
-        setVerifying(false);
+        if (myReqId === reqIdRef.current) {
+          setVerifying(false);
+        }
       }
     },
     [acceptMaxRisk, abstainMinRisk]
   );
 
+  const loadDocuments = useCallback(async () => {
+    setDocsLoading(true);
+    setDocsError(null);
+    try {
+      const res = await fetch("/api/documents?limit=100");
+      if (!res.ok) throw new Error(`Failed to load documents (${res.status})`);
+      const d: DocumentsListResponse = await res.json();
+      const list = d.documents ?? [];
+      setDocs(list);
+      if (d.execution_mode) setExecutionMode(d.execution_mode);
+      if (list.length > 0) {
+        const flagship =
+          list.find((x) => x.doc_id === "INV-2026-0042") ?? list[0];
+        setSelectedDocId(flagship.doc_id);
+        verifyDoc(flagship.doc_id, "B4");
+      }
+    } catch (err) {
+      setDocsError(err instanceof Error ? err.message : "Failed to fetch document queue");
+    } finally {
+      setDocsLoading(false);
+    }
+  }, [verifyDoc]);
+
   useEffect(() => {
-    fetch("/api/documents?limit=40")
-      .then((r) => r.json())
-      .then((d) => {
-        setDocs(d.documents ?? []);
-        if (d.documents?.length) {
-          const first = d.documents[0].doc_id;
-          setSelectedDocId(first);
-          verifyDoc(first, "B4");
-        }
-      })
-      .catch(() => {});
-  }, []);
+    loadDocuments();
+    return () => abortRef.current?.abort();
+  }, [loadDocuments]);
 
   const loadBenchmark = useCallback(async (splitVal: string, refresh = false) => {
     setBenchLoading(true);
+    setBenchError(null);
     try {
       const params = new URLSearchParams();
       if (splitVal) params.set("split", splitVal);
       if (refresh) params.set("refresh", "true");
       const res = await fetch(`/api/benchmark?${params.toString()}`);
-      if (res.ok) {
-        setBenchmark(await res.json());
-      }
+      if (!res.ok) throw new Error(`Benchmark request failed (${res.status})`);
+      const data: BenchmarkResponse = await res.json();
+      setBenchmark(data);
+      if (data.execution_mode) setExecutionMode(data.execution_mode);
+    } catch (err) {
+      setBenchError(err instanceof Error ? err.message : "Failed to load benchmark");
     } finally {
       setBenchLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (tab === "benchmark" && !benchmark) {
+    if (tab === "performance" && !benchmark && !benchLoading) {
       loadBenchmark(benchSplit);
     }
-  }, [tab, benchmark, benchSplit, loadBenchmark]);
+  }, [tab, benchmark, benchLoading, benchSplit, loadBenchmark]);
+
+  // Dynamically verified guided examples (with fallback discovery if IDs change)
+  const guidedExamples = useMemo(() => {
+    if (docs.length === 0) return [];
+    const ex1 =
+      docs.find((d) => d.doc_id === "INV-2026-0042") ??
+      docs.find((d) => d.corruption === "digit_shift_10x" || d.corruption === "missing_decimal");
+    const ex2 =
+      docs.find((d) => d.doc_id === "INV-2026-0008") ??
+      docs.find((d) => d.is_source_error || d.corruption === "source_math_error");
+    const ex3 =
+      docs.find((d) => d.doc_id === "PO-2026-0009") ??
+      docs.find((d) => d.corruption === "missing_info");
+
+    const items: Array<{ title: string; subtitle: string; doc: DocumentSummary }> = [];
+    if (ex1) items.push({ title: "Incorrect extraction", subtitle: "10× digit shift caught & fixed", doc: ex1 });
+    if (ex2) items.push({ title: "Printed calculation error", subtitle: "Vendor math typo flagged", doc: ex2 });
+    if (ex3) items.push({ title: "Missing information", subtitle: "Unreadable field abstained", doc: ex3 });
+    return items;
+  }, [docs]);
+
+  const guidedIds = useMemo(
+    () => new Set(guidedExamples.map((g) => g.doc.doc_id)),
+    [guidedExamples]
+  );
+  const otherDocs = useMemo(
+    () => docs.filter((d) => !guidedIds.has(d.doc_id)),
+    [docs, guidedIds]
+  );
+
+  // Sort fields by importance: SOURCE_DISCREPANCY -> ABSTAINED -> CORRECTED -> ACCEPTED
+  const { priorityFields, acceptedFields } = useMemo(() => {
+    if (!result) return { priorityFields: [], acceptedFields: [] };
+    const sorted = [...result.fields].sort(
+      (a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]
+    );
+    return {
+      priorityFields: sorted.filter((f) => f.status !== "ACCEPTED"),
+      acceptedFields: sorted.filter((f) => f.status === "ACCEPTED"),
+    };
+  }, [result]);
+
+  const execMeta = EXECUTION_MODE_META[executionMode];
+  const hasResultsForSelected = result?.doc_id === selectedDocId;
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[#F7F7F5]">
+    <div className="flex min-h-screen flex-col overflow-x-hidden bg-[#F7F7F5] lg:h-screen lg:overflow-hidden">
       {/* Top Bar */}
-      <header className="flex h-12 shrink-0 items-center justify-between border-b border-zinc-200 bg-white px-4">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
-            <div className="flex h-6 w-6 items-center justify-center rounded bg-zinc-900 font-mono text-xs font-bold text-white">
-              P
-            </div>
-            <span className="text-sm font-semibold tracking-tight text-zinc-900">
-              Pramaan
-            </span>
+      <header className="relative z-30 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-white px-4 py-2">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-7 w-7 items-center justify-center rounded bg-zinc-900 font-mono text-xs font-bold text-white">
+            P
           </div>
-          <span className="text-xs text-zinc-400">|</span>
-          <span className="text-xs text-zinc-500">
-            Every extracted value must earn its trust.
-          </span>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold tracking-tight text-zinc-900">
+                Pramaan
+              </span>
+              <span
+                title={execMeta.description}
+                className={`rounded border px-2 py-0.5 text-[11px] font-medium ${execMeta.badgeClass}`}
+              >
+                {execMeta.label}
+              </span>
+            </div>
+          </div>
         </div>
 
         {/* Navigation Tabs */}
         <nav className="flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 p-0.5">
           <button
             type="button"
-            onClick={() => setTab("inspector")}
-            className={`inline-flex items-center gap-1.5 rounded px-3 py-1 text-xs font-medium transition-colors ${
-              tab === "inspector"
+            onClick={() => setTab("verify")}
+            className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors ${
+              tab === "verify"
                 ? "bg-white text-zinc-900 shadow-sm"
                 : "text-zinc-600 hover:text-zinc-900"
             }`}
           >
             <FileText className="h-3.5 w-3.5" />
-            Document Inspector
+            Verify Documents
           </button>
           <button
             type="button"
-            onClick={() => setTab("graph")}
-            className={`inline-flex items-center gap-1.5 rounded px-3 py-1 text-xs font-medium transition-colors ${
-              tab === "graph"
+            onClick={() => setTab("how_it_works")}
+            className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors ${
+              tab === "how_it_works"
                 ? "bg-white text-zinc-900 shadow-sm"
                 : "text-zinc-600 hover:text-zinc-900"
             }`}
           >
             <GitBranch className="h-3.5 w-3.5" />
-            Constraint Graph
+            How It Works
           </button>
           <button
             type="button"
-            onClick={() => setTab("benchmark")}
-            className={`inline-flex items-center gap-1.5 rounded px-3 py-1 text-xs font-medium transition-colors ${
-              tab === "benchmark"
+            onClick={() => setTab("performance")}
+            className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors ${
+              tab === "performance"
                 ? "bg-white text-zinc-900 shadow-sm"
                 : "text-zinc-600 hover:text-zinc-900"
             }`}
           >
             <BarChart3 className="h-3.5 w-3.5" />
-            Pramaan-Bench &amp; Ablations
+            Performance
           </button>
         </nav>
 
-        {/* Pipeline Mode Selector */}
-        <div className="flex items-center gap-2">
-          <select
-            value={mode}
-            onChange={(e) => {
-              const nextMode = e.target.value as PipelineMode;
-              setMode(nextMode);
-              verifyDoc(selectedDocId, nextMode);
-            }}
-            className="rounded border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-800 focus:outline-none"
+        {/* Primary Action + Advanced Settings */}
+        <div className="relative flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowAdvanced((s) => !s)}
+            className="inline-flex items-center gap-1.5 rounded border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
           >
-            <option value="B0">B0 · Vanilla Patram</option>
-            <option value="B1">B1 · Improved Prompt</option>
-            <option value="B2">B2 · Majority Voting</option>
-            <option value="B3">B3 · Deterministic Graph</option>
-            <option value="B4">B4 · Full Pramaan</option>
-          </select>
+            <Settings2 className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Advanced Settings</span>
+          </button>
+
           <button
             type="button"
             onClick={() => verifyDoc(selectedDocId, mode)}
-            disabled={verifying}
-            className="inline-flex items-center gap-1.5 rounded bg-zinc-900 px-3 py-1 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50"
+            disabled={verifying || !selectedDocId}
+            className="inline-flex items-center gap-1.5 rounded bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50"
           >
-            <Play className="h-3 w-3" />
-            {verifying ? "Verifying..." : "Verify"}
+            {hasResultsForSelected ? (
+              <RefreshCw className={`h-3.5 w-3.5 ${verifying ? "animate-spin" : ""}`} />
+            ) : (
+              <Play className="h-3.5 w-3.5" />
+            )}
+            {verifying
+              ? "Verifying..."
+              : hasResultsForSelected
+                ? "Re-verify"
+                : "Verify"}
           </button>
+
+          {showAdvanced && (
+            <div className="absolute right-0 top-11 z-40 w-80 rounded-md border border-zinc-200 bg-white p-4 shadow-lg">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-xs font-semibold text-zinc-900">
+                  Advanced Settings
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowAdvanced(false)}
+                  aria-label="Close advanced settings"
+                  className="text-zinc-400 hover:text-zinc-700"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <label className="block text-xs font-medium text-zinc-700">
+                Verification Pipeline Mode
+              </label>
+              <select
+                value={mode}
+                onChange={(e) => {
+                  const nextMode = e.target.value as PipelineMode;
+                  setMode(nextMode);
+                  verifyDoc(selectedDocId, nextMode);
+                }}
+                className="mt-1.5 w-full rounded border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-800 focus:outline-none"
+              >
+                {(Object.keys(MODE_LABELS) as PipelineMode[]).map((m) => (
+                  <option key={m} value={m}>
+                    {MODE_LABELS[m]}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-2 text-xs leading-relaxed text-zinc-500">
+                Use <span className="font-mono">B4</span> for full verification with targeted
+                re-extraction, or compare against baseline modes <span className="font-mono">B0–B3</span>.
+              </p>
+            </div>
+          )}
         </div>
       </header>
 
-      {/* Main Content */}
-      {tab === "inspector" && (
-        <div className="flex flex-1 overflow-hidden">
-          {/* Left Queue */}
-          <aside className="flex w-64 shrink-0 flex-col border-r border-zinc-200 bg-white">
-            <div className="border-b border-zinc-100 px-3 py-2.5">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                Document Queue ({docs.length})
-              </div>
+      {/* Compact Dismissible Introduction */}
+      {showIntro && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 bg-zinc-50 px-4 py-2.5">
+          <div className="flex flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-4">
+            <div className="text-xs font-semibold text-zinc-900">
+              AI can read an invoice incorrectly. Pramaan catches it.
             </div>
-            <div className="flex-1 overflow-y-auto divide-y divide-zinc-100">
-              {docs.map((d) => {
-                const active = d.doc_id === selectedDocId;
-                return (
-                  <button
-                    key={d.doc_id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedDocId(d.doc_id);
-                      verifyDoc(d.doc_id, mode);
-                    }}
-                    className={`w-full px-3 py-2.5 text-left transition-colors ${
-                      active ? "bg-zinc-100" : "hover:bg-zinc-50"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-xs font-semibold text-zinc-900">
-                        {d.doc_id}
-                      </span>
-                      <span className="rounded border border-zinc-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-zinc-600">
-                        {d.corruption}
-                      </span>
-                    </div>
-                    <div className="mt-1 truncate text-xs text-zinc-500">
-                      {d.vendor_name}
-                    </div>
-                  </button>
-                );
-              })}
+            <div className="text-xs text-zinc-600">
+              Pramaan checks extracted values against the original document, validates calculations
+              and flags anything it cannot confidently verify.
             </div>
-          </aside>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="rounded border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-800">
+              Extract → Verify → Resolve
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowIntro(false)}
+              aria-label="Dismiss introduction"
+              className="rounded p-1 text-zinc-400 hover:bg-zinc-200/60 hover:text-zinc-700"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
-          {/* Center Canvas */}
-          <main className="flex-1 overflow-hidden">
+      {/* Main Content */}
+      {tab === "verify" && (
+        <div className="flex flex-1 flex-col lg:flex-row lg:overflow-hidden">
+          {/* Left Document Sidebar (Collapsible) */}
+          {sidebarOpen ? (
+            <aside className="flex w-full shrink-0 flex-col border-b border-zinc-200 bg-white lg:w-72 lg:border-b-0 lg:border-r">
+              <div className="flex items-center justify-between border-b border-zinc-100 px-3 py-2.5">
+                <span className="text-xs font-semibold text-zinc-800">
+                  Documents ({docs.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSidebarOpen(false)}
+                  aria-label="Collapse document sidebar"
+                  className="rounded p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800"
+                >
+                  <PanelLeftClose className="h-4 w-4" />
+                </button>
+              </div>
+
+              {docsError && (
+                <div className="m-3 rounded border border-red-200 bg-red-50 p-3 text-xs text-red-900">
+                  <div>{docsError}</div>
+                  <button
+                    type="button"
+                    onClick={loadDocuments}
+                    className="mt-2 rounded border border-red-300 bg-white px-2 py-1 font-medium text-red-900"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+
+              {docsLoading ? (
+                <div className="space-y-2 p-3">
+                  {[1, 2, 3, 4].map((i) => (
+                    <div key={i} className="h-14 animate-pulse rounded bg-zinc-100" />
+                  ))}
+                </div>
+              ) : (
+                <div className="max-h-72 overflow-y-auto lg:max-h-none lg:flex-1">
+                  {/* Guided Examples */}
+                  {guidedExamples.length > 0 && (
+                    <div className="border-b border-zinc-200 bg-zinc-50/70 p-2.5">
+                      <div className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                        Guided Examples
+                      </div>
+                      <div className="space-y-1.5">
+                        {guidedExamples.map(({ title, subtitle, doc }) => {
+                          const active = doc.doc_id === selectedDocId;
+                          return (
+                            <button
+                              key={doc.doc_id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedDocId(doc.doc_id);
+                                verifyDoc(doc.doc_id, mode);
+                              }}
+                              className={`w-full rounded border px-2.5 py-2 text-left transition-colors ${
+                                active
+                                  ? "border-zinc-900 bg-white shadow-sm"
+                                  : "border-zinc-200 bg-white hover:border-zinc-300"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-semibold text-zinc-900">
+                                  {title}
+                                </span>
+                                <span className="font-mono text-[11px] text-zinc-500">
+                                  {doc.doc_id}
+                                </span>
+                              </div>
+                              <div className="mt-0.5 text-xs text-zinc-600">{subtitle}</div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Browse all documents */}
+                  <div className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                    Browse all documents ({otherDocs.length})
+                  </div>
+                  <div className="divide-y divide-zinc-100">
+                    {otherDocs.map((d) => {
+                      const active = d.doc_id === selectedDocId;
+                      return (
+                        <button
+                          key={d.doc_id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedDocId(d.doc_id);
+                            verifyDoc(d.doc_id, mode);
+                          }}
+                          className={`w-full px-3 py-2.5 text-left transition-colors ${
+                            active ? "bg-zinc-100" : "hover:bg-zinc-50"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-xs font-semibold text-zinc-900">
+                              {d.doc_id}
+                            </span>
+                            <span className="truncate rounded border border-zinc-200 bg-white px-1.5 py-0.5 text-[11px] text-zinc-600">
+                              {CORRUPTION_LABELS[d.corruption] ?? d.corruption}
+                            </span>
+                          </div>
+                          <div className="mt-1 truncate text-xs text-zinc-600">
+                            {d.vendor_name}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </aside>
+          ) : (
+            <div className="flex shrink-0 items-start border-b border-zinc-200 bg-white p-2 lg:border-b-0 lg:border-r">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                aria-label="Expand document sidebar"
+                className="inline-flex items-center gap-1.5 rounded border border-zinc-200 bg-white px-2 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+              >
+                <PanelLeftOpen className="h-4 w-4" />
+                <span className="lg:hidden">Documents</span>
+              </button>
+            </div>
+          )}
+
+          {/* Center Document Viewer */}
+          <main className="min-h-[520px] flex-1 lg:min-h-0 lg:overflow-hidden">
             <DocumentCanvas
               result={result}
+              loading={verifying}
               selectedField={selectedField}
               onSelectField={setSelectedField}
+              onOpenEvidenceModal={(f) => setModalField(f)}
             />
           </main>
 
-          {/* Right Evidence Inspector */}
-          <aside className="flex w-[420px] shrink-0 flex-col border-l border-zinc-200 bg-white">
+          {/* Right Verification Results Panel */}
+          <aside className="flex w-full shrink-0 flex-col border-t border-zinc-200 bg-white lg:w-[440px] lg:border-l lg:border-t-0">
+            {verifyError && (
+              <div className="m-4 flex items-center justify-between gap-2 rounded border border-red-200 bg-red-50 p-3 text-xs text-red-900">
+                <span>{verifyError}</span>
+                <button
+                  type="button"
+                  onClick={() => verifyDoc(selectedDocId, mode)}
+                  className="rounded border border-red-300 bg-white px-2.5 py-1 font-medium text-red-900"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
+            {verifying && !result && (
+              <div className="space-y-3 p-4">
+                <div className="h-28 animate-pulse rounded bg-zinc-100" />
+                <div className="h-20 animate-pulse rounded bg-zinc-100" />
+                <div className="h-20 animate-pulse rounded bg-zinc-100" />
+              </div>
+            )}
+
             {result && (
               <>
                 <div className="border-b border-zinc-200 p-4">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span
-                      className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 font-mono text-xs font-semibold ${
+                      className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-xs font-semibold ${
                         DECISION_BADGE[result.decision] ?? ""
                       }`}
                     >
@@ -277,7 +590,9 @@ export default function PramaanWorkspace() {
                       ) : (
                         <ShieldAlert className="h-3.5 w-3.5" />
                       )}
-                      DECISION: {result.decision}
+                      {result.decision === "ACCEPT"
+                        ? "Ready to Accept"
+                        : "Human Review Required"}
                     </span>
                     <div className="font-mono text-xs tabular-nums text-zinc-500">
                       Risk {result.overall_risk.toFixed(2)} · {result.latency_ms.toFixed(1)} ms
@@ -285,110 +600,164 @@ export default function PramaanWorkspace() {
                   </div>
 
                   <div className="mt-3 flex gap-1 border-b border-zinc-100 pb-1">
-                    {(["ledger", "trace", "json"] as const).map((v) => (
+                    {(
+                      [
+                        ["results", "Verification Results"],
+                        ["history", "Verification History"],
+                        ["raw", "Raw Evidence"],
+                      ] as const
+                    ).map(([key, label]) => (
                       <button
-                        key={v}
+                        key={key}
                         type="button"
-                        onClick={() => setLedgerView(v)}
-                        className={`rounded px-2.5 py-1 text-xs font-medium capitalize ${
-                          ledgerView === v
+                        onClick={() => setLedgerView(key)}
+                        className={`rounded px-2.5 py-1 text-xs font-medium ${
+                          ledgerView === key
                             ? "bg-zinc-900 text-white"
                             : "text-zinc-600 hover:bg-zinc-100"
                         }`}
                       >
-                        {v === "json" ? "Evidence JSON" : v === "trace" ? "Audit Trace" : "Field Ledger"}
+                        {label}
                       </button>
                     ))}
                   </div>
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-4">
-                  {ledgerView === "ledger" && (
-                    <div className="space-y-2.5">
-                      {result.fields.map((f) => {
-                        const isSel = f.field === selectedField;
-                        const changed = f.display_initial !== f.display_verified;
-                        return (
-                          <div
-                            key={f.field}
-                            onClick={() => setSelectedField(f.field)}
-                            className={`cursor-pointer rounded border p-3 transition-colors ${
-                              isSel
-                                ? "border-zinc-900 bg-zinc-50"
-                                : "border-zinc-200 bg-white hover:border-zinc-300"
-                            }`}
-                          >
-                            <div className="flex items-center justify-between">
-                              <div>
-                                <div className="text-xs font-medium text-zinc-900">{f.label}</div>
-                                <div className="font-mono text-[11px] text-zinc-400">{f.field}</div>
-                              </div>
-                              <span
-                                className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
-                                  STATUS_BADGE[f.status] ?? ""
+                <div className="flex-1 space-y-4 overflow-y-auto p-4">
+                  {ledgerView === "results" && (
+                    <>
+                      <VerificationSummaryCard
+                        result={result}
+                        onViewEvidence={(f) => setModalField(f)}
+                        onSelectField={setSelectedField}
+                      />
+
+                      {/* Priority fields (Source discrepancies, Abstained, Corrected) */}
+                      {priorityFields.length > 0 && (
+                        <div className="space-y-2.5">
+                          <div className="text-xs font-semibold text-zinc-700">
+                            Flagged &amp; Corrected Fields ({priorityFields.length})
+                          </div>
+                          {priorityFields.map((f) => {
+                            const isSel = f.field === selectedField;
+                            const changed = f.display_initial !== f.display_verified;
+                            return (
+                              <div
+                                key={f.field}
+                                onClick={() => setSelectedField(f.field)}
+                                className={`cursor-pointer rounded-md border p-3 transition-colors ${
+                                  isSel
+                                    ? "border-zinc-900 bg-zinc-50"
+                                    : "border-zinc-200 bg-white hover:border-zinc-300"
                                 }`}
                               >
-                                {f.status}
-                              </span>
-                            </div>
-
-                            <div className="mt-2 flex items-baseline justify-between">
-                              <div className="font-mono text-sm tabular-nums">
-                                {changed && (
-                                  <span className="mr-2 text-zinc-400 line-through">
-                                    {f.display_initial}
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-sm font-medium text-zinc-900">
+                                    {f.label}
                                   </span>
-                                )}
-                                <span className="font-semibold text-zinc-900">
-                                  {f.display_verified}
-                                </span>
-                              </div>
-                              <div className="font-mono text-[11px] tabular-nums text-zinc-500">
-                                risk {f.risk_score.toFixed(2)}
-                              </div>
-                            </div>
+                                  <span
+                                    className={`rounded border px-2 py-0.5 text-xs font-medium ${
+                                      STATUS_BADGE[f.status]
+                                    }`}
+                                  >
+                                    {STATUS_LABELS[f.status]}
+                                  </span>
+                                </div>
 
-                            <div className="mt-2 flex items-center gap-3 text-[11px] text-zinc-600">
-                              <span className="inline-flex items-center gap-1">
-                                {f.checks.arithmetic ? (
-                                  <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                                ) : (
-                                  <AlertCircle className="h-3 w-3 text-red-600" />
-                                )}
-                                Arithmetic
-                              </span>
-                              <span className="inline-flex items-center gap-1">
-                                {f.checks.visual_consistency ? (
-                                  <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                                ) : (
-                                  <AlertCircle className="h-3 w-3 text-red-600" />
-                                )}
-                                Visual
-                              </span>
-                              {f.evidence && (
-                                <span className="ml-auto font-mono text-[10px] text-zinc-400">
-                                  [{f.evidence.bbox.join(", ")}]
-                                </span>
-                              )}
-                            </div>
+                                <div className="mt-2 flex items-baseline justify-between">
+                                  <div className="font-mono text-sm tabular-nums">
+                                    {changed && (
+                                      <span className="mr-2 text-zinc-400 line-through">
+                                        {f.display_initial}
+                                      </span>
+                                    )}
+                                    <span className="font-semibold text-zinc-900">
+                                      {f.display_verified}
+                                    </span>
+                                  </div>
+                                  <span className="font-mono text-xs tabular-nums text-zinc-500">
+                                    risk {f.risk_score.toFixed(2)}
+                                  </span>
+                                </div>
 
-                            {f.notes.length > 0 && (
-                              <div className="mt-2 rounded bg-zinc-100 px-2 py-1.5 text-[11px] leading-snug text-zinc-700">
-                                {f.notes[0]}
+                                <div className="mt-2 flex items-center gap-3 text-xs text-zinc-600">
+                                  <span className="inline-flex items-center gap-1">
+                                    {f.checks.arithmetic ? (
+                                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                                    ) : (
+                                      <AlertCircle className="h-3.5 w-3.5 text-red-600" />
+                                    )}
+                                    Arithmetic
+                                  </span>
+                                  <span className="inline-flex items-center gap-1">
+                                    {f.checks.visual_consistency ? (
+                                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                                    ) : (
+                                      <AlertCircle className="h-3.5 w-3.5 text-red-600" />
+                                    )}
+                                    Visual Read
+                                  </span>
+                                </div>
+
+                                {f.notes.length > 0 && (
+                                  <div className="mt-2 rounded bg-zinc-100 px-2.5 py-1.5 text-xs leading-relaxed text-zinc-700">
+                                    {f.notes[0]}
+                                  </div>
+                                )}
                               </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {/* Accepted fields collapsed by default */}
+                      {acceptedFields.length > 0 && (
+                        <div className="rounded-md border border-zinc-200 bg-zinc-50/50">
+                          <button
+                            type="button"
+                            onClick={() => setShowAcceptedFields((v) => !v)}
+                            className="flex w-full items-center justify-between px-3 py-2.5 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-100/70"
+                          >
+                            <span>Verified fields ({acceptedFields.length})</span>
+                            {showAcceptedFields ? (
+                              <ChevronDown className="h-4 w-4 text-zinc-500" />
+                            ) : (
+                              <ChevronRight className="h-4 w-4 text-zinc-500" />
                             )}
-                          </div>
-                        );
-                      })}
-                    </div>
+                          </button>
+                          {showAcceptedFields && (
+                            <div className="divide-y divide-zinc-200 border-t border-zinc-200 bg-white">
+                              {acceptedFields.map((f) => {
+                                const isSel = f.field === selectedField;
+                                return (
+                                  <button
+                                    key={f.field}
+                                    type="button"
+                                    onClick={() => setSelectedField(f.field)}
+                                    className={`flex w-full items-center justify-between px-3 py-2 text-left text-xs transition-colors ${
+                                      isSel ? "bg-zinc-100" : "hover:bg-zinc-50"
+                                    }`}
+                                  >
+                                    <span className="font-medium text-zinc-800">{f.label}</span>
+                                    <span className="font-mono font-semibold tabular-nums text-zinc-900">
+                                      {f.display_verified}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </>
                   )}
 
-                  {ledgerView === "trace" && (
+                  {ledgerView === "history" && (
                     <div className="space-y-2">
                       {result.trace.map((line, i) => (
                         <div
                           key={i}
-                          className="rounded border border-zinc-200 bg-zinc-50 p-2.5 font-mono text-xs leading-relaxed text-zinc-800"
+                          className="rounded border border-zinc-200 bg-zinc-50 p-3 text-xs leading-relaxed text-zinc-800"
                         >
                           {line}
                         </div>
@@ -396,8 +765,8 @@ export default function PramaanWorkspace() {
                     </div>
                   )}
 
-                  {ledgerView === "json" && (
-                    <pre className="overflow-x-auto rounded border border-zinc-200 bg-zinc-950 p-3 font-mono text-[11px] leading-relaxed text-zinc-100">
+                  {ledgerView === "raw" && (
+                    <pre className="overflow-x-auto rounded border border-zinc-200 bg-zinc-950 p-3 font-mono text-xs leading-relaxed text-zinc-100">
                       {JSON.stringify(
                         result.fields.find((f) => f.field === selectedField) ?? result.fields,
                         null,
@@ -412,7 +781,7 @@ export default function PramaanWorkspace() {
         </div>
       )}
 
-      {tab === "graph" && (
+      {tab === "how_it_works" && (
         <div className="flex-1 overflow-y-auto">
           <ConstraintGraphView
             result={result}
@@ -427,11 +796,12 @@ export default function PramaanWorkspace() {
         </div>
       )}
 
-      {tab === "benchmark" && (
+      {tab === "performance" && (
         <div className="flex-1 overflow-y-auto">
           <BenchmarkView
             data={benchmark}
             loading={benchLoading}
+            error={benchError}
             split={benchSplit}
             onSplitChange={(s) => {
               setBenchSplit(s);
@@ -441,6 +811,12 @@ export default function PramaanWorkspace() {
           />
         </div>
       )}
+
+      <EvidenceModal
+        field={modalField}
+        open={modalField !== null}
+        onClose={() => setModalField(null)}
+      />
     </div>
   );
 }

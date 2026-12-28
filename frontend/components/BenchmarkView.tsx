@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { RefreshCw } from "lucide-react";
+import { AlertCircle, Info, RefreshCw } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -13,52 +13,70 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { EXECUTION_MODE_META, MODE_LABELS } from "@/lib/labels";
 import type { BenchmarkResponse } from "@/lib/types";
 
 interface Props {
   data: BenchmarkResponse | null;
   loading: boolean;
+  error: string | null;
   split: string;
   onSplitChange: (split: string) => void;
   onRefresh: () => void;
 }
 
-const MODE_LABELS: Record<string, string> = {
-  B0: "B0 · Vanilla Patram",
-  B1: "B1 · Improved Prompt",
-  B2: "B2 · Majority Voting",
-  B3: "B3 · Deterministic Graph",
-  B4: "B4 · Full Pramaan",
-};
-
-export function BenchmarkView({ data, loading, split, onSplitChange, onRefresh }: Props) {
+export function BenchmarkView({ data, loading, error, split, onSplitChange, onRefresh }: Props) {
   const b4 = data?.baselines.find((b) => b.mode === "B4");
+  const b3 = data?.baselines.find((b) => b.mode === "B3");
   const b0 = data?.baselines.find((b) => b.mode === "B0");
 
+  const execMode = data?.execution_mode ?? "synthetic";
+  const execMeta = EXECUTION_MODE_META[execMode];
+  const counts = data?.split_counts;
+  const totalDocs = data?.total_dataset_documents ?? counts?.all ?? data?.document_count ?? 0;
+
+  const b3ToB4CovDelta =
+    b4 && b3 ? +(b4.automatic_coverage - b3.automatic_coverage).toFixed(2) : null;
+
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6">
+    <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
       {/* Header & Controls */}
-      <div className="flex items-center justify-between border-b border-zinc-200 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-4">
         <div>
-          <h2 className="text-base font-semibold text-zinc-900">
-            Pramaan-Bench Evaluation &amp; Ablation Study
-          </h2>
-          <p className="text-xs text-zinc-500">
-            SER = (Incorrect accepted fields / Total accepted fields) × 100 ·{" "}
-            {data ? `${data.document_count} documents evaluated` : "Loading..."}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="text-base font-semibold text-zinc-900">
+              Performance &amp; Synthetic Stress Benchmark
+            </h2>
+            <span
+              className={`rounded border px-2 py-0.5 text-xs font-medium ${execMeta.badgeClass}`}
+            >
+              {execMeta.label}
+            </span>
+          </div>
+          <p className="mt-1 text-sm text-zinc-600">
+            {data
+              ? `Evaluated ${data.document_count} documents (${b4?.total_fields ?? 0} fields) · Dataset: ${data.dataset_type ?? "synthetic_stress_bench"}`
+              : "Loading benchmark evaluation..."}
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <select
             value={split}
             onChange={(e) => onSplitChange(e.target.value)}
-            className="rounded border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 focus:outline-none"
+            aria-label="Filter benchmark split"
+            className="rounded border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-800 focus:outline-none"
           >
-            <option value="">All Splits (90 docs)</option>
-            <option value="development">Development</option>
-            <option value="calibration">Calibration</option>
-            <option value="hidden_test">Hidden Test (Unseen Template)</option>
+            <option value="">All Splits ({totalDocs} docs)</option>
+            <option value="development">
+              Development{counts ? ` (${counts.development} docs)` : ""}
+            </option>
+            <option value="calibration">
+              Calibration{counts ? ` (${counts.calibration} docs)` : ""}
+            </option>
+            <option value="hidden_test">
+              Held-Out Test — Unseen Template{counts ? ` (${counts.hidden_test} docs)` : ""}
+            </option>
           </select>
           <button
             type="button"
@@ -72,75 +90,126 @@ export function BenchmarkView({ data, loading, split, onSplitChange, onRefresh }
         </div>
       </div>
 
-      {/* KPI Strip */}
+      {/* Synthetic vs Live Model Disclosure */}
+      <div className="flex items-start gap-2.5 rounded-md border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-950">
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+        <div className="leading-relaxed">
+          <span className="font-semibold">Synthetic Stress Testing vs. Live Model Evaluation:</span>{" "}
+          These metrics measure Pramaan&apos;s verification, constraint localization, and selective
+          prediction pipeline on synthetic invoices/POs under deterministic{" "}
+          <span className="font-mono">{execMode}</span> fixtures. Live Patram 1.5 GPU inference
+          accuracy will differ based on real-world scan noise and model weights.
+        </div>
+      </div>
+
+      {error && (
+        <div className="flex items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={onRefresh}
+            className="rounded border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-900 hover:bg-red-50"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Loading Skeleton */}
+      {loading && !data && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+          {[1, 2, 3, 4].map((k) => (
+            <div key={k} className="h-28 animate-pulse rounded-md border border-zinc-200 bg-white" />
+          ))}
+        </div>
+      )}
+
+      {/* KPI Strip with Plain-English Explanations */}
       {b4 && b0 && (
-        <div className="grid grid-cols-5 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-md border border-zinc-200 bg-white p-4">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-              Silent Error Rate (B4)
-            </div>
+            <div className="text-xs font-semibold text-zinc-700">Silent Error Rate (B4)</div>
             <div className="mt-1 flex items-baseline gap-2">
               <span className="font-mono text-2xl font-semibold tabular-nums text-emerald-700">
                 {b4.silent_error_rate.toFixed(2)}%
               </span>
               <span className="font-mono text-xs tabular-nums text-zinc-400">
-                vs {b0.silent_error_rate.toFixed(2)}%
+                vs {b0.silent_error_rate.toFixed(2)}% (B0)
               </span>
             </div>
+            <p className="mt-1.5 text-xs text-zinc-500">
+              Share of automatically accepted fields that are actually wrong. Lower is safer.
+            </p>
           </div>
 
           <div className="rounded-md border border-zinc-200 bg-white p-4">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-              Silent Error Reduction
-            </div>
-            <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-zinc-900">
-              {b4.silent_error_reduction.toFixed(1)}%
-            </div>
-          </div>
-
-          <div className="rounded-md border border-zinc-200 bg-white p-4">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-              Automatic Coverage
-            </div>
+            <div className="text-xs font-semibold text-zinc-700">Automatic Coverage</div>
             <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-zinc-900">
               {b4.automatic_coverage.toFixed(1)}%
             </div>
+            <p className="mt-1.5 text-xs text-zinc-500">
+              Percentage of fields accepted automatically without needing human review.
+            </p>
           </div>
 
           <div className="rounded-md border border-zinc-200 bg-white p-4">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-              Accepted Field Acc.
+            <div className="text-xs font-semibold text-zinc-700">Field Accuracy</div>
+            <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-zinc-900">
+              {b4.field_accuracy.toFixed(2)}%
             </div>
+            <p className="mt-1.5 text-xs text-zinc-500">
+              Overall accuracy across all extracted fields before or after verification.
+            </p>
+          </div>
+
+          <div className="rounded-md border border-zinc-200 bg-white p-4">
+            <div className="text-xs font-semibold text-zinc-700">Accepted Field Accuracy</div>
             <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-zinc-900">
               {b4.accepted_field_accuracy.toFixed(2)}%
             </div>
-          </div>
-
-          <div className="rounded-md border border-zinc-200 bg-white p-4">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-              Avg Inference Calls
-            </div>
-            <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-zinc-900">
-              {b4.avg_inference_calls.toFixed(2)}
-              <span className="ml-1 text-xs font-normal text-zinc-400">/ doc</span>
-            </div>
+            <p className="mt-1.5 text-xs text-zinc-500">
+              Accuracy specifically among fields Pramaan marks as safe to accept automatically.
+            </p>
           </div>
         </div>
       )}
 
+      {/* B3 vs B4 Dynamic Comparison Callout */}
+      {b3 && b4 && b3ToB4CovDelta !== null && (
+        <div className="rounded-md border border-zinc-200 bg-white p-4 text-sm text-zinc-700">
+          <span className="font-semibold text-zinc-900">Why Targeted Re-extraction (B4) Matters:</span>{" "}
+          Deterministic rules alone (<span className="font-mono">B3</span>) achieve{" "}
+          <span className="font-mono font-semibold">{b3.silent_error_rate.toFixed(2)}%</span>{" "}
+          Silent Error Rate at{" "}
+          <span className="font-mono font-semibold">{b3.automatic_coverage.toFixed(2)}%</span>{" "}
+          coverage. Adding targeted crop re-extraction (<span className="font-mono">B4</span>)
+          recovers{" "}
+          <span className="font-mono font-semibold text-emerald-700">
+            {b3ToB4CovDelta >= 0 ? `+${b3ToB4CovDelta.toFixed(2)}%` : `${b3ToB4CovDelta.toFixed(2)}%`}
+          </span>{" "}
+          additional automatic coverage (reaching{" "}
+          <span className="font-mono font-semibold">{b4.automatic_coverage.toFixed(2)}%</span>) at{" "}
+          <span className="font-mono font-semibold">{b4.avg_inference_calls.toFixed(2)}</span>{" "}
+          average calls per document.
+        </div>
+      )}
+
       {/* Baseline Comparison Table */}
-      <div className="overflow-hidden rounded-md border border-zinc-200 bg-white">
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-500">
+      <div className="overflow-x-auto rounded-md border border-zinc-200 bg-white">
+        <table className="w-full min-w-[720px] text-left text-xs">
+          <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600">
             <tr>
-              <th className="px-4 py-2.5 font-medium">Method</th>
-              <th className="px-4 py-2.5 text-right font-medium">Field Acc.</th>
-              <th className="px-4 py-2.5 text-right font-medium">SER (%) ↓</th>
-              <th className="px-4 py-2.5 text-right font-medium">SER Reduction ↑</th>
-              <th className="px-4 py-2.5 text-right font-medium">Coverage ↑</th>
-              <th className="px-4 py-2.5 text-right font-medium">Error Recall ↑</th>
-              <th className="px-4 py-2.5 text-right font-medium">False Corr. ↓</th>
-              <th className="px-4 py-2.5 text-right font-medium">Calls / Doc</th>
+              <th className="px-4 py-2.5 font-semibold">Method</th>
+              <th className="px-4 py-2.5 text-right font-semibold">Field Acc.</th>
+              <th className="px-4 py-2.5 text-right font-semibold">SER (%) ↓</th>
+              <th className="px-4 py-2.5 text-right font-semibold">SER Reduction ↑</th>
+              <th className="px-4 py-2.5 text-right font-semibold">Coverage ↑</th>
+              <th className="px-4 py-2.5 text-right font-semibold">Error Recall ↑</th>
+              <th className="px-4 py-2.5 text-right font-semibold">False Corr. ↓</th>
+              <th className="px-4 py-2.5 text-right font-semibold">Calls / Doc</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-100">
@@ -148,7 +217,7 @@ export function BenchmarkView({ data, loading, split, onSplitChange, onRefresh }
               const isB4 = row.mode === "B4";
               return (
                 <tr key={row.mode} className={isB4 ? "bg-emerald-50/40 font-medium" : "hover:bg-zinc-50"}>
-                  <td className="px-4 py-2.5 font-mono text-zinc-900">
+                  <td className="px-4 py-2.5 text-zinc-900">
                     {MODE_LABELS[row.mode] ?? row.mode}
                   </td>
                   <td className="px-4 py-2.5 text-right font-mono tabular-nums text-zinc-800">
@@ -181,13 +250,13 @@ export function BenchmarkView({ data, loading, split, onSplitChange, onRefresh }
 
       {/* Charts */}
       {data && (
-        <div className="grid grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <div className="rounded-md border border-zinc-200 bg-white p-5">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-700">
               Silent Error Rate by Method (Lower is Better)
             </h3>
             <p className="mb-4 text-xs text-zinc-500">
-              Comparing Vanilla Patram (B0) through Full Pramaan (B4)
+              Comparing Standard Extraction (B0) through Full Pramaan (B4)
             </p>
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
@@ -207,7 +276,7 @@ export function BenchmarkView({ data, loading, split, onSplitChange, onRefresh }
               Risk–Coverage Trade-off Curve (B4)
             </h3>
             <p className="mb-4 text-xs text-zinc-500">
-              Silent Error Rate (%) vs Automatic Coverage (%) across τ_accept
+              Silent Error Rate (%) vs Automatic Coverage (%) across risk thresholds
             </p>
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">

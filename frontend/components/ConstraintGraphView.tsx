@@ -40,9 +40,9 @@ export function ConstraintGraphView({
     .filter((n): n is NonNullable<typeof n> => Boolean(n));
 
   return (
-    <div className="mx-auto grid max-w-6xl grid-cols-12 gap-6 p-6">
+    <div className="mx-auto grid max-w-6xl grid-cols-1 gap-6 p-4 sm:p-6 lg:grid-cols-12">
       {/* Left: Constraint Graph */}
-      <div className="col-span-8 rounded-md border border-zinc-200 bg-white p-5">
+      <div className="rounded-md border border-zinc-200 bg-white p-5 lg:col-span-8">
         <div className="mb-4 flex items-center justify-between border-b border-zinc-100 pb-3">
           <div>
             <h2 className="text-sm font-semibold text-zinc-900">
@@ -70,7 +70,7 @@ export function ConstraintGraphView({
           <div className="mb-2 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
             Layer 1 · Line-Item Inputs (Qᵢ × Pᵢ = Lineᵢ)
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {lineNodes.map((n) => {
               const st = NODE_STYLE[n.status] ?? NODE_STYLE.valid;
               return (
@@ -97,7 +97,7 @@ export function ConstraintGraphView({
           <div className="mb-2 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
             Layer 2 · Document Totals (Subtotal + GST − Discount = Total)
           </div>
-          <div className="grid grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {summaryNodes.map((n) => {
               const st = NODE_STYLE[n.status] ?? NODE_STYLE.valid;
               return (
@@ -124,8 +124,8 @@ export function ConstraintGraphView({
           <div className="mb-2 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
             Constraint Edges &amp; Residuals
           </div>
-          <div className="overflow-hidden rounded border border-zinc-200">
-            <table className="w-full text-left text-xs">
+          <div className="overflow-x-auto rounded border border-zinc-200">
+            <table className="w-full min-w-[520px] text-left text-xs">
               <thead className="bg-zinc-50 text-zinc-500">
                 <tr>
                   <th className="px-3 py-2 font-medium">Source</th>
@@ -164,7 +164,7 @@ export function ConstraintGraphView({
       </div>
 
       {/* Right: Selective Prediction Risk Calibration */}
-      <div className="col-span-4 space-y-4">
+      <div className="space-y-4 lg:col-span-4">
         <div className="rounded-md border border-zinc-200 bg-white p-5">
           <div className="mb-3 flex items-center gap-2 border-b border-zinc-100 pb-3">
             <SlidersHorizontal className="h-4 w-4 text-zinc-700" />

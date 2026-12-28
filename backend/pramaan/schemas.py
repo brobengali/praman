@@ -36,6 +36,7 @@ class CounterfactualReading(BaseModel):
     parsed_value: Any
     confidence: float = Field(ge=0.0, le=1.0)
     image_url: str | None = None
+    image_data_url: str | None = None
 
 
 class EvidenceBackedField(BaseModel):
@@ -105,6 +106,7 @@ class VerificationResult(BaseModel):
     doc_id: str
     doc_type: str
     mode: str
+    execution_mode: Literal["live", "recorded", "synthetic"] = "synthetic"
     decision: VerificationDecision
     overall_risk: float = Field(ge=0.0, le=1.0)
     inference_calls: int

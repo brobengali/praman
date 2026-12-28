@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import time
 from pathlib import Path
 from typing import Literal
@@ -80,6 +81,13 @@ def _build_field_list(doc: ExtractedDocument) -> list[tuple[str, str]]:
     return fields
 
 
+def _to_data_url(path: Path) -> str | None:
+    if not path.exists():
+        return None
+    b64 = base64.b64encode(path.read_bytes()).decode("ascii")
+    return f"data:image/png;base64,{b64}"
+
+
 def run_verification_pipeline(
     doc_id: str,
     image_path: Path,
@@ -88,6 +96,7 @@ def run_verification_pipeline(
     crops_dir: Path | None = None,
     image_url_prefix: str = "/static",
     thresholds: RiskThresholds | None = None,
+    execution_mode: Literal["live", "recorded", "synthetic"] = "synthetic",
 ) -> VerificationResult:
     t0 = time.perf_counter()
     trace: list[str] = []
@@ -171,6 +180,7 @@ def run_verification_pipeline(
                 inference_calls += 1
                 if variant in crop_paths:
                     reading.image_url = f"{image_url_prefix}/crops/{doc_id}/{crop_paths[variant].name}"
+                    reading.image_data_url = _to_data_url(crop_paths[variant])
                 readings.append(reading)
 
             counterfactual_map[fname] = readings
@@ -318,6 +328,7 @@ def run_verification_pipeline(
         doc_id=doc_id,
         doc_type=doc.doc_type,
         mode=mode,
+        execution_mode=execution_mode,
         decision=decision,
         overall_risk=overall_risk,
         inference_calls=inference_calls,

@@ -1,8 +1,17 @@
 export type PipelineMode = "B0" | "B1" | "B2" | "B3" | "B4";
 
+export type ExecutionMode = "live" | "recorded" | "synthetic";
+
 export type FieldStatus = "ACCEPTED" | "CORRECTED" | "ABSTAINED" | "SOURCE_DISCREPANCY";
 
 export type VerificationDecision = "ACCEPT" | "RETRY" | "ABSTAIN";
+
+export interface SplitCounts {
+  all: number;
+  development: number;
+  calibration: number;
+  hidden_test: number;
+}
 
 export interface DocumentSummary {
   doc_id: string;
@@ -16,12 +25,21 @@ export interface DocumentSummary {
   image_url: string;
 }
 
+export interface DocumentsListResponse {
+  count: number;
+  total_documents?: number;
+  split_counts?: SplitCounts;
+  execution_mode?: ExecutionMode;
+  documents: DocumentSummary[];
+}
+
 export interface CounterfactualReading {
   variant: "original" | "cropped" | "contrast_enhanced" | "upscaled_2x" | "alt_prompt";
   raw_text: string;
   parsed_value: number | string | null;
   confidence: number;
   image_url: string | null;
+  image_data_url?: string | null;
 }
 
 export interface EvidenceBackedField {
@@ -73,6 +91,7 @@ export interface VerificationResult {
   doc_id: string;
   doc_type: string;
   mode: PipelineMode;
+  execution_mode?: ExecutionMode;
   decision: VerificationDecision;
   overall_risk: number;
   inference_calls: number;
@@ -101,6 +120,10 @@ export interface BaselineMetrics {
 export interface BenchmarkResponse {
   split: string;
   document_count: number;
+  total_dataset_documents?: number;
+  split_counts?: SplitCounts;
+  dataset_type?: string;
+  execution_mode?: ExecutionMode;
   baselines: BaselineMetrics[];
   risk_coverage_curve: Array<{
     threshold: number;

@@ -12,6 +12,7 @@ backend/data/
 outputs/.mplconfig/
 outputs/cache/
 outputs/crops/
+outputs/promo_assets/
 
 # Next.js / Node
 frontend/node_modules/

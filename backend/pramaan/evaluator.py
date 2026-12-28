@@ -156,9 +156,19 @@ def run_full_benchmark_suite(
                 }
             )
 
+    split_counts = {
+        "all": len(manifests),
+        "development": sum(1 for m in manifests if m.get("split") == "development"),
+        "calibration": sum(1 for m in manifests if m.get("split") == "calibration"),
+        "hidden_test": sum(1 for m in manifests if m.get("split") == "hidden_test"),
+    }
     return {
         "split": split or "all",
         "document_count": len(subset),
+        "total_dataset_documents": len(manifests),
+        "split_counts": split_counts,
+        "dataset_type": "synthetic_stress_bench",
+        "execution_mode": "synthetic",
         "baselines": results,
         "risk_coverage_curve": risk_curve,
     }
