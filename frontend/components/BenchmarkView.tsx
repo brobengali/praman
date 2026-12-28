@@ -47,7 +47,10 @@ export function BenchmarkView({ data, loading, error, split, onSplitChange, onRe
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h2 className="text-base font-semibold text-zinc-900">
-              Performance &amp; Synthetic Stress Benchmark
+              {execMode === "live"
+                ? "Live Patram 1.5 Benchmark"
+                : "Synthetic Stress Benchmark"}{" "}
+              ({data?.dataset_type ?? "synthetic_stress_bench"} · {execMeta.label})
             </h2>
             <span
               className={`rounded border px-2 py-0.5 text-xs font-medium ${execMeta.badgeClass}`}
@@ -166,11 +169,19 @@ export function BenchmarkView({ data, loading, error, split, onSplitChange, onRe
 
           <div className="rounded-md border border-zinc-200 bg-white p-4">
             <div className="text-xs font-semibold text-zinc-700">Correction Accuracy</div>
-            <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-zinc-900">
-              {correctionAccuracy !== null ? `${correctionAccuracy.toFixed(2)}%` : "—"}
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="font-mono text-2xl font-semibold tabular-nums text-zinc-900">
+                {correctionAccuracy !== null ? `${correctionAccuracy.toFixed(2)}%` : "—"}
+              </span>
+              {typeof b4.successful_corrections === "number" &&
+                typeof b4.attempted_corrections === "number" && (
+                  <span className="font-mono text-xs tabular-nums text-zinc-500">
+                    ({b4.successful_corrections} / {b4.attempted_corrections} corrections)
+                  </span>
+                )}
             </div>
             <p className="mt-1.5 text-xs text-zinc-500">
-              Share of Pramaan&apos;s automatic corrections that did not introduce a false change (false correction rate: {b4.false_correction_rate.toFixed(2)}%).
+              Share of Pramaan&apos;s automatic corrections that succeeded without a false change (false correction rate: {b4.false_correction_rate.toFixed(2)}%).
             </p>
           </div>
 

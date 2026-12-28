@@ -82,8 +82,12 @@ def evaluate_constraint_graph(
     # 2. Subtotal sum constraint: sum(T_i) = Subtotal
     if doc.line_items:
         expected_sub = round(sum(it.line_total for it in doc.line_items), 2)
-        res_sub = abs(doc.subtotal - expected_sub)
-        sat_sub = res_sub <= tolerance
+        if doc.subtotal is None:
+            res_sub = expected_sub
+            sat_sub = False
+        else:
+            res_sub = abs(doc.subtotal - expected_sub)
+            sat_sub = res_sub <= tolerance
         rel_sub = "Σ Line_i = Subtotal"
         for idx in range(len(doc.line_items)):
             t_key = f"line_{idx}_total"
@@ -111,9 +115,14 @@ def evaluate_constraint_graph(
 
     # 3. GST consistency constraint: Subtotal * tax_rate = GST
     if doc.tax_rate > 0:
-        expected_gst = round(doc.subtotal * doc.tax_rate, 2)
-        res_gst = abs(doc.gst_amount - expected_gst)
-        sat_gst = res_gst <= max(tolerance, 0.01 * doc.subtotal)
+        if doc.subtotal is None or doc.gst_amount is None:
+            expected_gst = round((doc.subtotal or 0.0) * doc.tax_rate, 2)
+            res_gst = expected_gst
+            sat_gst = False
+        else:
+            expected_gst = round(doc.subtotal * doc.tax_rate, 2)
+            res_gst = abs(doc.gst_amount - expected_gst)
+            sat_gst = res_gst <= max(tolerance, 0.01 * doc.subtotal)
         rel_gst = f"Subtotal × {int(round(doc.tax_rate * 100))}% = GST"
         G.add_edge("subtotal", "gst_amount", relation=rel_gst, satisfied=sat_gst, residual=res_gst)
         edges.append(
@@ -136,9 +145,15 @@ def evaluate_constraint_graph(
             node_satisfaction_votes["subtotal"] += 1
 
     # 4. Grand total constraint: Subtotal + GST - Discount = Total
-    expected_total = round(doc.subtotal + doc.gst_amount - doc.discount, 2)
-    res_total = abs(doc.total - expected_total)
-    sat_total = res_total <= tolerance
+    disc = doc.discount or 0.0
+    if doc.subtotal is None or doc.gst_amount is None or doc.total is None:
+        expected_total = round((doc.subtotal or 0.0) + (doc.gst_amount or 0.0) - disc, 2)
+        res_total = expected_total
+        sat_total = False
+    else:
+        expected_total = round(doc.subtotal + doc.gst_amount - disc, 2)
+        res_total = abs(doc.total - expected_total)
+        sat_total = res_total <= tolerance
     rel_total = "Subtotal + GST - Discount = Total"
     for src in ("subtotal", "gst_amount", "discount"):
         G.add_edge(src, "invoice_total", relation=rel_total, satisfied=sat_total, residual=res_total)

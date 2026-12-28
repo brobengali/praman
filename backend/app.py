@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, File, Header, HTTPException, Query, UploadFile
+from fastapi import Cookie, FastAPI, File, Header, HTTPException, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -130,7 +130,8 @@ def health() -> dict[str, Any]:
     return {
         "status": "ok",
         "patram_remote_configured": patram.is_configured,
-        "execution_mode": _current_execution_mode(),
+        "execution_mode": "synthetic",
+        "max_upload_mb": 4.5 if IS_VERCEL else 10.0,
         "dataset_ready": MANIFEST_PATH.exists(),
     }
 
@@ -217,15 +218,20 @@ class UploadVerifyRequest(BaseModel):
     accept_max_risk: float = 0.25
     abstain_min_risk: float = 0.60
     extracted_json: dict[str, Any] | None = None
+    entry_mode: str | None = None
     delete_after_verify: bool = False
 
 
-def _resolve_token(header_tok: str | None, query_tok: str | None) -> str | None:
-    return header_tok or query_tok
+def _resolve_token(
+    header_tok: str | None,
+    query_tok: str | None,
+    cookie_tok: str | None = None,
+) -> str | None:
+    return header_tok or query_tok or cookie_tok
 
 
 @app.post("/api/uploads")
-async def create_upload(file: UploadFile = File(...)) -> dict[str, Any]:
+async def create_upload(response: Response, file: UploadFile = File(...)) -> dict[str, Any]:
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     # Read bounded bytes (+1 to detect > 10 MB without buffering unbounded payloads)
     raw = await file.read(MAX_UPLOAD_BYTES + 1)
@@ -235,6 +241,16 @@ async def create_upload(file: UploadFile = File(...)) -> dict[str, Any]:
         rec = process_and_store_upload(raw, file.filename or "document", UPLOAD_DIR)
     except UploadValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    # Store upload token in HttpOnly SameSite=Lax cookie so URLs never expose credentials
+    response.set_cookie(
+        key="pramaan_upload_token",
+        value=rec.access_token,
+        httponly=True,
+        samesite="lax",
+        max_age=RETENTION_SECONDS,
+        path="/",
+    )
 
     return {
         "upload_id": rec.upload_id,
@@ -246,7 +262,7 @@ async def create_upload(file: UploadFile = File(...)) -> dict[str, Any]:
         "width": rec.width,
         "height": rec.height,
         "expires_in_seconds": RETENTION_SECONDS,
-        "preview_url": f"/api/uploads/{rec.upload_id}/page/1?token={rec.access_token}",
+        "preview_url": f"/api/uploads/{rec.upload_id}/page/1",
     }
 
 
@@ -256,8 +272,9 @@ def get_upload_page(
     page_num: int,
     token: str | None = Query(default=None),
     x_upload_token: str | None = Header(default=None),
+    pramaan_upload_token: str | None = Cookie(default=None),
 ) -> FileResponse:
-    tok = _resolve_token(x_upload_token, token)
+    tok = _resolve_token(x_upload_token, token, pramaan_upload_token)
     try:
         _, doc_dir = load_authorized_upload(upload_id, tok, UPLOAD_DIR)
     except PermissionError as exc:
@@ -277,8 +294,9 @@ def verify_upload(
     req: UploadVerifyRequest | None = None,
     token: str | None = Query(default=None),
     x_upload_token: str | None = Header(default=None),
+    pramaan_upload_token: str | None = Cookie(default=None),
 ) -> dict[str, Any]:
-    tok = _resolve_token(x_upload_token, token)
+    tok = _resolve_token(x_upload_token, token, pramaan_upload_token)
     try:
         meta, doc_dir = load_authorized_upload(upload_id, tok, UPLOAD_DIR)
     except PermissionError as exc:
@@ -291,14 +309,14 @@ def verify_upload(
     if not page_1.exists():
         raise HTTPException(status_code=404, detail="Uploaded document page not found.")
 
-    preview_url = f"/api/uploads/{upload_id}/page/1?token={tok}"
+    preview_url = f"/api/uploads/{upload_id}/page/1"
     thresholds = RiskThresholds(
         accept_max_risk=body.accept_max_risk,
         abstain_min_risk=body.abstain_min_risk,
     )
 
     if body.extracted_json is not None:
-        # Bring Your Own Extraction mode: deterministic rules + graph only, no synthetic fallback
+        is_manual = body.entry_mode == "manual"
         adapter = BYOEExtractionAdapter(doc_id=upload_id, payload=body.extracted_json)
         result = run_verification_pipeline(
             doc_id=upload_id,
@@ -312,8 +330,9 @@ def verify_upload(
             visual_verification_available=False,
         )
         result.trace.append(
-            "[BYOE] Verified user-supplied JSON using deterministic rules and constraint graph. "
-            "Visual re-reading is unavailable without a live Patram 1.5 endpoint."
+            "[Manual Verification] Verified manually entered invoice values using deterministic arithmetic and cross-field rules. No AI extraction or visual confirmation was performed."
+            if is_manual
+            else "[BYOE] Verified user-supplied JSON using deterministic rules and constraint graph. Visual re-reading is unavailable without a live Patram 1.5 endpoint."
         )
     else:
         patram = PatramVLMClient()
@@ -366,8 +385,9 @@ def get_upload_result(
     upload_id: str,
     token: str | None = Query(default=None),
     x_upload_token: str | None = Header(default=None),
+    pramaan_upload_token: str | None = Cookie(default=None),
 ) -> dict[str, Any]:
-    tok = _resolve_token(x_upload_token, token)
+    tok = _resolve_token(x_upload_token, token, pramaan_upload_token)
     try:
         _, doc_dir = load_authorized_upload(upload_id, tok, UPLOAD_DIR)
     except PermissionError as exc:
@@ -386,8 +406,9 @@ def remove_upload(
     upload_id: str,
     token: str | None = Query(default=None),
     x_upload_token: str | None = Header(default=None),
+    pramaan_upload_token: str | None = Cookie(default=None),
 ) -> dict[str, Any]:
-    tok = _resolve_token(x_upload_token, token)
+    tok = _resolve_token(x_upload_token, token, pramaan_upload_token)
     try:
         delete_upload(upload_id, tok, UPLOAD_DIR)
     except PermissionError as exc:

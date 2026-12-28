@@ -113,6 +113,8 @@ export interface BaselineMetrics {
   accepted_field_accuracy: number;
   error_detection_recall: number;
   false_correction_rate: number;
+  successful_corrections?: number;
+  attempted_corrections?: number;
   avg_inference_calls: number;
   avg_latency_ms: number;
 }

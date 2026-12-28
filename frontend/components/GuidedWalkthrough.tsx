@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { ChevronLeft, ChevronRight, RotateCcw, X } from "lucide-react";
 import { formatInr } from "@/lib/labels";
+import { selectPrimaryIssue } from "@/lib/issueSelection";
 import type { VerificationResult } from "@/lib/types";
 
 interface Props {
@@ -13,12 +14,11 @@ interface Props {
 export function GuidedWalkthrough({ result, onDismiss }: Props) {
   const [step, setStep] = useState(0);
 
-  const sourceErr = result.fields.find((f) => f.status === "SOURCE_DISCREPANCY");
-  const abstained = result.fields.find((f) => f.status === "ABSTAINED");
-  const corrected = result.fields.find((f) => f.status === "CORRECTED");
+  const targetField = selectPrimaryIssue(result) ?? result.fields[0];
+  const sourceErr = targetField?.status === "SOURCE_DISCREPANCY" ? targetField : undefined;
+  const abstained = targetField?.status === "ABSTAINED" ? targetField : undefined;
+  const corrected = targetField?.status === "CORRECTED" ? targetField : undefined;
   const unverified = result.fields.some((f) => f.status === "UNVERIFIED");
-
-  const targetField = sourceErr ?? abstained ?? corrected ?? result.fields.find((f) => f.field === "invoice_total") ?? result.fields[0];
   const initVal = targetField?.display_initial ?? "—";
   const verVal = targetField?.display_verified ?? "—";
   const diffNum =

@@ -147,9 +147,11 @@ export function HeroInvoiceDemo() {
             </div>
           </div>
 
-          <div className="mt-2 flex items-center justify-between rounded-md bg-[#FAFAF8] px-2.5 py-2 text-xs">
-            <span className="text-[#667085]">Difference caught before payout</span>
-            <span className="font-mono font-semibold tabular-nums text-[#101828]">
+          <div className="mt-3 flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2.5">
+            <span className="text-xs font-medium text-amber-950">
+              Difference caught before payout
+            </span>
+            <span className="font-mono text-base font-bold tabular-nums text-amber-900">
               ₹1,27,440
             </span>
           </div>

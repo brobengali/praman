@@ -51,8 +51,9 @@ def test_upload_validation_and_token_isolation() -> None:
     uid = meta["upload_id"]
     tok = meta["access_token"]
 
-    # Missing/wrong token -> 403
-    assert client.get(f"/api/uploads/{uid}/page/1").status_code == 403
+    # Missing/wrong token from an unauthenticated client -> 403
+    anon_client = TestClient(app)
+    assert anon_client.get(f"/api/uploads/{uid}/page/1").status_code == 403
     assert client.get(f"/api/uploads/{uid}/page/1?token=wrong").status_code == 403
     # Valid token -> 200
     assert client.get(f"/api/uploads/{uid}/page/1?token={tok}").status_code == 200

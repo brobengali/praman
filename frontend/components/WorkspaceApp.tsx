@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   BarChart3,
@@ -31,7 +32,7 @@ import { DocumentCanvas } from "@/components/DocumentCanvas";
 import { EvidenceModal } from "@/components/EvidenceModal";
 import { GuidedWalkthrough } from "@/components/GuidedWalkthrough";
 import { PrintableReport } from "@/components/PrintableReport";
-import { UploadDocumentView, type UploadedDocMeta } from "@/components/UploadDocumentView";
+import { UPLOAD_SESSION_KEY, UploadDocumentView, type UploadedDocMeta } from "@/components/UploadDocumentView";
 import { VerificationSummaryCard } from "@/components/VerificationSummaryCard";
 import {
   CORRUPTION_LABELS,
@@ -39,6 +40,7 @@ import {
   MODE_LABELS,
   STATUS_LABELS,
 } from "@/lib/labels";
+import { selectPrimaryIssue, sortFieldsByPriority } from "@/lib/issueSelection";
 import type {
   BenchmarkResponse,
   DocumentSummary,
@@ -77,11 +79,18 @@ const STATUS_ORDER: Record<FieldStatus, number> = {
 export interface WorkspaceAppProps {
   initialDocId?: string;
   initialTab?: Tab;
+  initialUploadId?: string;
 }
 
-export default function PramaanWorkspace({ initialDocId, initialTab }: WorkspaceAppProps = {}) {
+export default function PramaanWorkspace({
+  initialDocId,
+  initialTab,
+  initialUploadId,
+}: WorkspaceAppProps = {}) {
+  const router = useRouter();
   const [tab, setTab] = useState<Tab>(initialTab ?? "samples");
   const [patramConfigured, setPatramConfigured] = useState(false);
+  const [maxUploadMb, setMaxUploadMb] = useState(10);
   const [activeUpload, setActiveUpload] = useState<UploadedDocMeta | null>(null);
   const [showIntro, setShowIntro] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -112,6 +121,34 @@ export default function PramaanWorkspace({ initialDocId, initialTab }: Workspace
   const [benchLoading, setBenchLoading] = useState(false);
   const [benchError, setBenchError] = useState<string | null>(null);
   const [benchSplit, setBenchSplit] = useState("");
+
+  const syncUrlParams = useCallback(
+    (updates: Record<string, string | null>) => {
+      if (typeof window === "undefined") return;
+      const params = new URLSearchParams(window.location.search);
+      for (const [k, v] of Object.entries(updates)) {
+        if (v === null) params.delete(k);
+        else params.set(k, v);
+      }
+      const qs = params.toString();
+      router.replace(qs ? `/workspace?${qs}` : "/workspace", { scroll: false });
+    },
+    [router]
+  );
+
+  // Sync with browser Back/Forward query parameter changes
+  useEffect(() => {
+    if (initialTab && initialTab !== tab) {
+      setTab(initialTab);
+    }
+  }, [initialTab]);
+
+  useEffect(() => {
+    if (initialDocId && initialDocId !== selectedDocId && docs.some((d) => d.doc_id === initialDocId)) {
+      setSelectedDocId(initialDocId);
+      verifyDoc(initialDocId, mode);
+    }
+  }, [initialDocId]);
 
   // Race-condition protection for rapid document switching
   const abortRef = useRef<AbortController | null>(null);
@@ -152,13 +189,7 @@ export default function PramaanWorkspace({ initialDocId, initialTab }: Workspace
         if (data.execution_mode) setExecutionMode(data.execution_mode);
         setShowAcceptedFields(false);
 
-        const sorted = [...data.fields].sort(
-          (a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]
-        );
-        const topIssue =
-          sorted.find((f) => f.status !== "ACCEPTED") ??
-          sorted.find((f) => f.field === "invoice_total") ??
-          sorted[0];
+        const topIssue = selectPrimaryIssue(data);
         if (topIssue) setSelectedField(topIssue.field);
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
@@ -183,7 +214,7 @@ export default function PramaanWorkspace({ initialDocId, initialTab }: Workspace
       const list = d.documents ?? [];
       setDocs(list);
       if (d.execution_mode) setExecutionMode(d.execution_mode);
-      if (list.length > 0) {
+      if (list.length > 0 && !initialUploadId) {
         const target =
           (initialDocId ? list.find((x) => x.doc_id === initialDocId) : undefined) ??
           list.find((x) => x.doc_id === "INV-2026-0042") ??
@@ -202,17 +233,42 @@ export default function PramaanWorkspace({ initialDocId, initialTab }: Workspace
     fetch("/api/health")
       .then((r) => (r.ok ? r.json() : null))
       .then((h) => {
+        if (typeof h?.max_upload_mb === "number") {
+          setMaxUploadMb(h.max_upload_mb);
+        }
         if (h?.patram_remote_configured) {
           setPatramConfigured(true);
-          if (!initialDocId && !initialTab) {
+          if (!initialDocId && !initialTab && !initialUploadId) {
             setTab("upload");
           }
         }
       })
       .catch(() => {});
+
+    if (initialUploadId) {
+      try {
+        const saved = sessionStorage.getItem(UPLOAD_SESSION_KEY);
+        if (saved) setActiveUpload(JSON.parse(saved) as UploadedDocMeta);
+      } catch {
+        // ignore
+      }
+      fetch(`/api/uploads/${encodeURIComponent(initialUploadId)}/result`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((res: VerificationResult | null) => {
+          if (res) {
+            setResult(res);
+            setSelectedDocId(res.doc_id);
+            if (res.execution_mode) setExecutionMode(res.execution_mode);
+            const firstIssue = selectPrimaryIssue(res);
+            if (firstIssue) setSelectedField(firstIssue.field);
+          }
+        })
+        .catch(() => {});
+    }
+
     loadDocuments();
     return () => abortRef.current?.abort();
-  }, [initialDocId, initialTab, loadDocuments]);
+  }, [initialDocId, initialTab, initialUploadId, loadDocuments]);
 
   const loadBenchmark = useCallback(async (splitVal: string, refresh = false) => {
     setBenchLoading(true);
@@ -268,12 +324,10 @@ export default function PramaanWorkspace({ initialDocId, initialTab }: Workspace
     [docs, guidedIds]
   );
 
-  // Sort fields by importance: SOURCE_DISCREPANCY -> ABSTAINED -> CORRECTED -> ACCEPTED
+  // Sort fields by importance using shared issueSelection logic
   const { priorityFields, acceptedFields } = useMemo(() => {
     if (!result) return { priorityFields: [], acceptedFields: [] };
-    const sorted = [...result.fields].sort(
-      (a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]
-    );
+    const sorted = sortFieldsByPriority(result.fields);
     return {
       priorityFields: sorted.filter((f) => f.status !== "ACCEPTED"),
       acceptedFields: sorted.filter((f) => f.status === "ACCEPTED"),
@@ -309,7 +363,10 @@ export default function PramaanWorkspace({ initialDocId, initialTab }: Workspace
         <nav className="flex flex-wrap items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 p-0.5">
           <button
             type="button"
-            onClick={() => setTab("upload")}
+            onClick={() => {
+              setTab("upload");
+              syncUrlParams({ tab: "upload" });
+            }}
             className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors ${
               tab === "upload"
                 ? "bg-white text-zinc-900 shadow-sm"
@@ -321,7 +378,10 @@ export default function PramaanWorkspace({ initialDocId, initialTab }: Workspace
           </button>
           <button
             type="button"
-            onClick={() => setTab("samples")}
+            onClick={() => {
+              setTab("samples");
+              syncUrlParams({ tab: "samples" });
+            }}
             className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors ${
               tab === "samples"
                 ? "bg-white text-zinc-900 shadow-sm"
@@ -333,7 +393,10 @@ export default function PramaanWorkspace({ initialDocId, initialTab }: Workspace
           </button>
           <button
             type="button"
-            onClick={() => setTab("how_it_works")}
+            onClick={() => {
+              setTab("how_it_works");
+              syncUrlParams({ tab: "how_it_works" });
+            }}
             className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors ${
               tab === "how_it_works"
                 ? "bg-white text-zinc-900 shadow-sm"
@@ -345,7 +408,10 @@ export default function PramaanWorkspace({ initialDocId, initialTab }: Workspace
           </button>
           <button
             type="button"
-            onClick={() => setTab("performance")}
+            onClick={() => {
+              setTab("performance");
+              syncUrlParams({ tab: "performance" });
+            }}
             className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors ${
               tab === "performance"
                 ? "bg-white text-zinc-900 shadow-sm"
@@ -481,18 +547,17 @@ export default function PramaanWorkspace({ initialDocId, initialTab }: Workspace
         <div className="flex-1 overflow-y-auto">
           <UploadDocumentView
             patramConfigured={patramConfigured}
+            maxUploadMb={maxUploadMb}
             onSwitchToSamples={() => setTab("samples")}
             onVerificationComplete={(res, meta) => {
               setActiveUpload(meta);
               setResult(res);
               setSelectedDocId(res.doc_id);
               if (res.execution_mode) setExecutionMode(res.execution_mode);
-              const firstIssue =
-                res.fields.find((f) => f.status !== "ACCEPTED") ??
-                res.fields.find((f) => f.field === "invoice_total") ??
-                res.fields[0];
+              const firstIssue = selectPrimaryIssue(res);
               if (firstIssue) setSelectedField(firstIssue.field);
               setTab("samples");
+              syncUrlParams({ tab: "samples", doc: null });
             }}
           />
         </div>
@@ -551,11 +616,14 @@ export default function PramaanWorkspace({ initialDocId, initialTab }: Workspace
                             const prev = activeUpload;
                             setActiveUpload(null);
                             await fetch(
-                              `/api/uploads/${prev.upload_id}?token=${encodeURIComponent(
-                                prev.access_token
-                              )}`,
+                              `/api/uploads/${prev.upload_id}`,
                               { method: "DELETE" }
                             ).catch(() => {});
+                            try {
+                              sessionStorage.removeItem(UPLOAD_SESSION_KEY);
+                            } catch {
+                              // ignore
+                            }
                             const fallback =
                               docs.find((x) => x.doc_id === "INV-2026-0042") ?? docs[0];
                             if (fallback) {
@@ -589,6 +657,7 @@ export default function PramaanWorkspace({ initialDocId, initialTab }: Workspace
                               type="button"
                               onClick={() => {
                                 setSelectedDocId(doc.doc_id);
+                                syncUrlParams({ doc: doc.doc_id, tab: "samples" });
                                 verifyDoc(doc.doc_id, mode);
                               }}
                               className={`w-full rounded border px-2.5 py-2 text-left transition-colors ${
@@ -626,6 +695,7 @@ export default function PramaanWorkspace({ initialDocId, initialTab }: Workspace
                           type="button"
                           onClick={() => {
                             setSelectedDocId(d.doc_id);
+                            syncUrlParams({ doc: d.doc_id, tab: "samples" });
                             verifyDoc(d.doc_id, mode);
                           }}
                           className={`w-full px-3 py-2.5 text-left transition-colors ${

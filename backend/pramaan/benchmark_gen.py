@@ -324,8 +324,8 @@ def generate_pramaan_bench(base_dir: Path, total_docs: int = 90, seed: int = 42)
             alt_prompt["total"] = total + 1500.0
         elif corruption == "missing_info":
             corrupted_field = "invoice_total"
-            initial["total"] = 0.0
-            alt_prompt["total"] = 0.0
+            initial["total"] = None
+            alt_prompt["total"] = None
 
         manifests.append(
             {

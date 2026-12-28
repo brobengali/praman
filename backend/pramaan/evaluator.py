@@ -38,6 +38,8 @@ def evaluate_mode(
     detected_or_corrected = 0
     originally_correct_fields = 0
     false_corrections = 0
+    attempted_corrections = 0
+    successful_corrections = 0
     total_calls = 0
     total_latency = 0.0
 
@@ -70,6 +72,10 @@ def evaluate_mode(
 
             if final_ok:
                 correct_fields += 1
+            if f.status == FieldStatus.CORRECTED:
+                attempted_corrections += 1
+                if final_ok:
+                    successful_corrections += 1
             if init_ok:
                 originally_correct_fields += 1
                 if not final_ok:
@@ -106,6 +112,8 @@ def evaluate_mode(
         "accepted_field_accuracy": round(accepted_acc, 2),
         "error_detection_recall": round(recall, 2),
         "false_correction_rate": round(false_corr, 2),
+        "successful_corrections": successful_corrections,
+        "attempted_corrections": attempted_corrections,
         "avg_inference_calls": round(avg_calls, 2),
         "avg_latency_ms": round(avg_latency, 2),
         "_risk_outcomes": risk_outcomes,

@@ -12,6 +12,7 @@ import {
   MinusCircle,
 } from "lucide-react";
 import { formatInr } from "@/lib/labels";
+import { selectPrimaryIssue } from "@/lib/issueSelection";
 import type { EvidenceBackedField, VerificationResult } from "@/lib/types";
 
 interface Props {
@@ -42,6 +43,7 @@ export function VerificationSummaryCard({
     result.mode === "B2" ||
     result.fields.some((f) => f.status === "UNVERIFIED");
 
+  const primaryIssue = selectPrimaryIssue(result);
   const sourceIssues = result.fields.filter((f) => f.status === "SOURCE_DISCREPANCY");
   const abstained = result.fields.filter((f) => f.status === "ABSTAINED");
   const corrected = result.fields.filter((f) => f.status === "CORRECTED");
@@ -127,7 +129,7 @@ export function VerificationSummaryCard({
 
   // 1. Source Discrepancy (printed calculation error)
   if (sourceIssues.length > 0) {
-    const f = sourceIssues[0];
+    const f = primaryIssue?.status === "SOURCE_DISCREPANCY" ? primaryIssue : sourceIssues[0];
     const printedVal = typeof f.verified_value === "number" ? f.verified_value : null;
     const diff =
       printedVal !== null && calculatedTotal !== null
@@ -180,7 +182,7 @@ export function VerificationSummaryCard({
 
   // 2. Missing / Unreadable Information (Abstained)
   if (abstained.length > 0) {
-    const f = abstained[0];
+    const f = primaryIssue?.status === "ABSTAINED" ? primaryIssue : abstained[0];
     return (
       <div className="rounded-md border border-red-200 bg-red-50/70 p-4">
         <div className="flex items-start gap-2.5">
@@ -203,7 +205,7 @@ export function VerificationSummaryCard({
 
   // 3. Corrected Value(s)
   if (corrected.length > 0) {
-    const f = corrected[0];
+    const f = primaryIssue?.status === "CORRECTED" ? primaryIssue : corrected[0];
     const initNum = typeof f.initial_value === "number" ? f.initial_value : null;
     const verNum = typeof f.verified_value === "number" ? f.verified_value : null;
     const diff = initNum !== null && verNum !== null ? Math.abs(initNum - verNum) : null;

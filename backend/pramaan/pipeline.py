@@ -294,18 +294,21 @@ def run_verification_pipeline(
         bbox = doc.field_bboxes.get(fname)
         is_currency = not fname.endswith("_quantity")
 
+        def _fmt_val(v: Any, field_key: str) -> str:
+            if v is None:
+                return "Unreadable" if field_key in abstained_fields else "Not available"
+            if isinstance(v, (int, float)):
+                return format_inr(v, include_symbol=is_currency)
+            return str(v)
+
         fields_out.append(
             EvidenceBackedField(
                 field=fname,
                 label=label,
                 initial_value=init_val,
                 verified_value=final_val,
-                display_initial=format_inr(init_val, include_symbol=is_currency)
-                if isinstance(init_val, (int, float))
-                else str(init_val),
-                display_verified=format_inr(final_val, include_symbol=is_currency)
-                if isinstance(final_val, (int, float))
-                else str(final_val),
+                display_initial=_fmt_val(init_val, fname),
+                display_verified=_fmt_val(final_val, fname),
                 status=status,
                 checks=checks,
                 evidence=BoundingBox(page=1, bbox=bbox) if bbox else None,

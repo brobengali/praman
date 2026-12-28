@@ -12,39 +12,39 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-
-interface UploadedPreview {
-  upload_id: string;
-  access_token: string;
-  filename: string;
-  size_bytes: number;
-  page_count: number;
-  preview_url: string;
-}
+import { UPLOAD_SESSION_KEY, type UploadedDocMeta } from "@/components/UploadDocumentView";
 
 const ACCEPTED = ".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg";
-const MAX_BYTES = 10 * 1024 * 1024;
 
-export function LandingUploadSection() {
+interface Props {
+  patramLive: boolean | null;
+  maxUploadMb: number;
+}
+
+export function LandingUploadSection({ patramLive, maxUploadMb }: Props) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement | null>(null);
   const cameraRef = useRef<HTMLInputElement | null>(null);
 
-  const [patramLive, setPatramLive] = useState<boolean | null>(null);
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [preview, setPreview] = useState<UploadedPreview | null>(null);
+  const [preview, setPreview] = useState<UploadedDocMeta | null>(null);
 
   useEffect(() => {
-    fetch("/api/health")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((h) => {
-        setPatramLive(Boolean(h?.patram_remote_configured));
-      })
-      .catch(() => setPatramLive(false));
+    try {
+      const saved = sessionStorage.getItem(UPLOAD_SESSION_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as UploadedDocMeta;
+        if (parsed?.upload_id && parsed?.preview_url) setPreview(parsed);
+      }
+    } catch {
+      // ignore
+    }
   }, []);
+
+  const maxBytes = Math.round(maxUploadMb * 1024 * 1024);
 
   const handleFile = async (file: File) => {
     setError(null);
@@ -52,15 +52,14 @@ export function LandingUploadSection() {
       setError("Selected file is empty.");
       return;
     }
-    if (file.size > MAX_BYTES) {
-      setError("File exceeds the 10 MB maximum upload limit.");
+    if (file.size > maxBytes) {
+      setError(`File exceeds the ${maxUploadMb} MB maximum upload limit for this deployment.`);
       return;
     }
 
     if (preview) {
-      fetch(`/api/uploads/${preview.upload_id}?token=${encodeURIComponent(preview.access_token)}`, {
-        method: "DELETE",
-      }).catch(() => {});
+      fetch(`/api/uploads/${preview.upload_id}`, { method: "DELETE" }).catch(() => {});
+      sessionStorage.removeItem(UPLOAD_SESSION_KEY);
     }
 
     setUploading(true);
@@ -72,7 +71,19 @@ export function LandingUploadSection() {
       if (!res.ok) {
         throw new Error(typeof data.detail === "string" ? data.detail : "Upload validation failed.");
       }
-      setPreview(data as UploadedPreview);
+      const meta: UploadedDocMeta = {
+        upload_id: data.upload_id,
+        filename: data.filename,
+        mime_type: data.mime_type,
+        size_bytes: data.size_bytes,
+        page_count: data.page_count,
+        width: data.width,
+        height: data.height,
+        expires_in_seconds: data.expires_in_seconds,
+        preview_url: data.preview_url,
+      };
+      sessionStorage.setItem(UPLOAD_SESSION_KEY, JSON.stringify(meta));
+      setPreview(meta);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not upload document.");
     } finally {
@@ -85,34 +96,30 @@ export function LandingUploadSection() {
     const prev = preview;
     setPreview(null);
     setError(null);
-    await fetch(
-      `/api/uploads/${prev.upload_id}?token=${encodeURIComponent(prev.access_token)}`,
-      { method: "DELETE" }
-    ).catch(() => {});
+    sessionStorage.removeItem(UPLOAD_SESSION_KEY);
+    await fetch(`/api/uploads/${prev.upload_id}`, { method: "DELETE" }).catch(() => {});
   };
 
-  const handleVerify = async () => {
+  const handleContinue = async () => {
     if (!preview) return;
     if (!patramLive) {
+      // Session is already persisted in sessionStorage + HttpOnly cookie
       router.push("/workspace?tab=upload");
       return;
     }
     setVerifying(true);
     setError(null);
     try {
-      const res = await fetch(
-        `/api/uploads/${preview.upload_id}/verify?token=${encodeURIComponent(preview.access_token)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mode: "B4" }),
-        }
-      );
+      const res = await fetch(`/api/uploads/${preview.upload_id}/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "B4" }),
+      });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data?.detail?.message ?? data?.detail ?? "Verification failed.");
       }
-      router.push("/workspace?tab=samples");
+      router.push(`/workspace?tab=samples&uploadId=${encodeURIComponent(preview.upload_id)}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Verification failed.");
     } finally {
@@ -128,22 +135,27 @@ export function LandingUploadSection() {
             Verify your document
           </h2>
           <p className="mt-2 text-sm text-[#667085] sm:text-base">
-            Upload a PDF, PNG, or JPG invoice to inspect mathematical consistency and field confidence.
+            Preview your PDF or image invoice, enter printed values manually, or import extracted JSON.
           </p>
         </div>
 
         {patramLive === false && (
           <div className="mt-6 rounded-lg border border-amber-200 bg-amber-50/70 p-4 text-xs leading-relaxed text-amber-950">
-            <span className="font-semibold">Live Patram GPU inference is not attached to this deployment.</span>{" "}
-            You can still upload a file here to inspect its rendered pages, use{" "}
+            <span className="font-semibold">Automatic AI extraction is unavailable in this deployment.</span>{" "}
+            Upload your document below to preview it and continue with{" "}
             <Link href="/workspace?tab=upload" className="font-semibold underline">
-              Bring Your Own Extraction
-            </Link>{" "}
-            to verify your own JSON, or{" "}
-            <Link href="/workspace" className="font-semibold underline">
-              explore synthetic sample documents
+              Manual Invoice Verification or JSON Import
             </Link>
             .
+            <details className="mt-2">
+              <summary className="cursor-pointer font-medium text-amber-900 hover:underline">
+                Technical details
+              </summary>
+              <p className="mt-1 text-amber-900">
+                Requires a live Patram 1.5 GPU endpoint (<span className="font-mono">PATRAM_BASE_URL</span>).
+                Pramaan never simulates extraction results for uploaded files.
+              </p>
+            </details>
           </div>
         )}
 
@@ -190,7 +202,7 @@ export function LandingUploadSection() {
                     Drag and drop your document here, or select a file
                   </p>
                   <p className="mt-1 text-xs text-[#667085]">
-                    PDF, JPG, PNG · Max 10 MB (4.5 MB on Vercel serverless) · Up to 5 pages
+                    PDF, JPG, PNG · Max {maxUploadMb} MB · Up to 5 pages
                   </p>
 
                   <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
@@ -263,26 +275,24 @@ export function LandingUploadSection() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleVerify}
-                  disabled={verifying}
-                  className="inline-flex items-center gap-2 rounded-md bg-[#087F5B] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#06694B] disabled:opacity-50"
-                >
-                  {verifying ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Verifying...
-                    </>
-                  ) : (
-                    <>
-                      {patramLive ? "Verify Document" : "Continue in Workspace (BYOE)"}
-                      <ArrowRight className="h-4 w-4" />
-                    </>
-                  )}
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={handleContinue}
+                disabled={verifying}
+                className="inline-flex items-center gap-2 rounded-md bg-[#087F5B] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#06694B] disabled:opacity-50"
+              >
+                {verifying ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Verifying...
+                  </>
+                ) : (
+                  <>
+                    {patramLive ? "Verify Document" : "Verify in Workspace"}
+                    <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
+              </button>
             </div>
           )}
         </div>

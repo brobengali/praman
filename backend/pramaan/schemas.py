@@ -72,11 +72,11 @@ class ExtractedDocument(BaseModel):
     date: str
     gstin: str | None = None
     line_items: list[LineItem] = Field(default_factory=list)
-    subtotal: float
+    subtotal: float | None = None
     tax_rate: float = 0.18
-    gst_amount: float
-    discount: float = 0.0
-    total: float
+    gst_amount: float | None = None
+    discount: float | None = 0.0
+    total: float | None = None
     raw_field_texts: dict[str, str] = Field(default_factory=dict)
     field_bboxes: dict[str, tuple[int, int, int, int]] = Field(default_factory=dict)
 

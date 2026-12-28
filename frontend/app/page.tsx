@@ -44,11 +44,21 @@ function PramaanLogoMark() {
 
 export default function LandingPage() {
   const [mobileMenu, setMobileMenu] = useState(false);
+  const [patramLive, setPatramLive] = useState<boolean | null>(null);
+  const [maxUploadMb, setMaxUploadMb] = useState<number>(10);
   const [docs, setDocs] = useState<DocumentSummary[]>([]);
   const [benchmark, setBenchmark] = useState<BenchmarkResponse | null>(null);
   const [benchError, setBenchError] = useState(false);
 
   useEffect(() => {
+    fetch("/api/health")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((h) => {
+        setPatramLive(Boolean(h?.patram_remote_configured));
+        if (typeof h?.max_upload_mb === "number") setMaxUploadMb(h.max_upload_mb);
+      })
+      .catch(() => setPatramLive(false));
+
     fetch("/api/documents?limit=20")
       .then((r) => (r.ok ? r.json() : null))
       .then((d: DocumentsListResponse | null) => {
@@ -151,7 +161,7 @@ export default function LandingPage() {
               href="/workspace"
               className="rounded-md bg-[#087F5B] px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#06694B] focus:outline-none focus:ring-2 focus:ring-[#087F5B] focus:ring-offset-2 sm:text-sm"
             >
-              Try Pramaan
+              Open Workspace
             </Link>
             <button
               type="button"
@@ -196,7 +206,7 @@ export default function LandingPage() {
               Self-Verifying Document Intelligence
             </span>
 
-            <h1 className="mt-5 text-3xl font-semibold tracking-tight text-[#101828] sm:text-5xl sm:leading-[1.12]">
+            <h1 className="mt-5 text-3xl font-semibold tracking-tight text-[#101828] [text-wrap:balance] sm:text-5xl sm:leading-[1.12]">
               AI reads documents.
               <br />
               <span className="text-[#087F5B]">Pramaan checks if it&apos;s right.</span>
@@ -208,19 +218,39 @@ export default function LandingPage() {
             </p>
 
             <div className="mt-7 flex flex-wrap items-center gap-3">
-              <a
-                href="#upload-section"
-                className="inline-flex items-center gap-2 rounded-md bg-[#087F5B] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#06694B] focus:outline-none focus:ring-2 focus:ring-[#087F5B] focus:ring-offset-2"
-              >
-                Upload Document
-                <ArrowRight className="h-4 w-4" />
-              </a>
-              <Link
-                href="/workspace"
-                className="inline-flex items-center gap-2 rounded-md border border-[#E4E7EC] bg-white px-5 py-2.5 text-sm font-medium text-[#101828] transition-colors hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-[#087F5B] focus:ring-offset-2"
-              >
-                Try a Sample
-              </Link>
+              {patramLive ? (
+                <>
+                  <a
+                    href="#upload-section"
+                    className="inline-flex items-center gap-2 rounded-md bg-[#087F5B] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#06694B] focus:outline-none focus:ring-2 focus:ring-[#087F5B] focus:ring-offset-2"
+                  >
+                    Upload Your Document
+                    <ArrowRight className="h-4 w-4" />
+                  </a>
+                  <Link
+                    href="/workspace"
+                    className="inline-flex items-center gap-2 rounded-md border border-[#E4E7EC] bg-white px-5 py-2.5 text-sm font-medium text-[#101828] transition-colors hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-[#087F5B] focus:ring-offset-2"
+                  >
+                    Try Interactive Demo
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <Link
+                    href="/workspace"
+                    className="inline-flex items-center gap-2 rounded-md bg-[#087F5B] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#06694B] focus:outline-none focus:ring-2 focus:ring-[#087F5B] focus:ring-offset-2"
+                  >
+                    Try Interactive Demo
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                  <a
+                    href="#upload-section"
+                    className="inline-flex items-center gap-2 rounded-md border border-[#E4E7EC] bg-white px-5 py-2.5 text-sm font-medium text-[#101828] transition-colors hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-[#087F5B] focus:ring-offset-2"
+                  >
+                    Upload Your Document
+                  </a>
+                </>
+              )}
             </div>
           </div>
 
@@ -230,53 +260,98 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* SECTION 3 — DOCUMENT UPLOAD */}
-      <LandingUploadSection />
-
-      {/* SECTION 4 — INTERACTIVE SAMPLE DOCUMENTS */}
-      <section id="examples" className="border-t border-[#E4E7EC] bg-[#FAFAF8] py-16 sm:py-20">
-        <div className="mx-auto max-w-5xl px-4 sm:px-6">
-          <div className="max-w-2xl">
-            <h2 className="text-2xl font-semibold tracking-tight text-[#101828] sm:text-3xl">
-              No document? Explore an example.
-            </h2>
-            <p className="mt-2 text-sm text-[#667085] sm:text-base">
-              Open any of these three synthetic scenarios directly in the verification workspace.
-            </p>
-          </div>
-
-          <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-3">
-            {sampleCards.map((card) => (
-              <Link
-                key={card.id}
-                href={`/workspace?doc=${encodeURIComponent(card.id)}`}
-                className={`group flex flex-col justify-between rounded-xl border border-[#E4E7EC] bg-white p-5 transition-shadow hover:shadow-md focus:outline-none focus:ring-2 focus:ring-[#087F5B] ${card.accent}`}
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-xs font-medium ${card.badgeClass}`}
-                    >
-                      {card.icon}
-                      {card.badgeText}
-                    </span>
-                    <span className="font-mono text-xs text-[#667085]">{card.id}</span>
-                  </div>
-                  <h3 className="mt-4 text-base font-semibold text-[#101828]">{card.title}</h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-[#667085]">
-                    {card.description}
-                  </p>
-                </div>
-
-                <div className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#087F5B] group-hover:underline">
-                  Inspect in workspace
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </div>
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
+      {/* Order Guided Examples above Upload when automatic extraction is unavailable */}
+      {patramLive ? (
+        <>
+          <LandingUploadSection patramLive={patramLive} maxUploadMb={maxUploadMb} />
+          <section id="examples" className="border-t border-[#E4E7EC] bg-[#FAFAF8] py-16 sm:py-20">
+            <div className="mx-auto max-w-5xl px-4 sm:px-6">
+              <div className="max-w-2xl">
+                <h2 className="text-2xl font-semibold tracking-tight text-[#101828] sm:text-3xl">
+                  No document? Explore an example.
+                </h2>
+                <p className="mt-2 text-sm text-[#667085] sm:text-base">
+                  Open any of these three synthetic scenarios directly in the verification workspace.
+                </p>
+              </div>
+              <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-3">
+                {sampleCards.map((card) => (
+                  <Link
+                    key={card.id}
+                    href={`/workspace?doc=${encodeURIComponent(card.id)}`}
+                    className={`group flex flex-col justify-between rounded-xl border border-[#E4E7EC] bg-white p-5 transition-shadow hover:shadow-md focus:outline-none focus:ring-2 focus:ring-[#087F5B] ${card.accent}`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-xs font-medium ${card.badgeClass}`}
+                        >
+                          {card.icon}
+                          {card.badgeText}
+                        </span>
+                        <span className="font-mono text-xs text-[#667085]">{card.id}</span>
+                      </div>
+                      <h3 className="mt-4 text-base font-semibold text-[#101828]">{card.title}</h3>
+                      <p className="mt-1.5 text-sm leading-relaxed text-[#667085]">
+                        {card.description}
+                      </p>
+                    </div>
+                    <div className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#087F5B] group-hover:underline">
+                      Inspect in workspace
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </section>
+        </>
+      ) : (
+        <>
+          <section id="examples" className="border-t border-[#E4E7EC] bg-[#FAFAF8] py-16 sm:py-20">
+            <div className="mx-auto max-w-5xl px-4 sm:px-6">
+              <div className="max-w-2xl">
+                <h2 className="text-2xl font-semibold tracking-tight text-[#101828] sm:text-3xl">
+                  No document? Explore an example.
+                </h2>
+                <p className="mt-2 text-sm text-[#667085] sm:text-base">
+                  Open any of these three synthetic scenarios directly in the verification workspace.
+                </p>
+              </div>
+              <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-3">
+                {sampleCards.map((card) => (
+                  <Link
+                    key={card.id}
+                    href={`/workspace?doc=${encodeURIComponent(card.id)}`}
+                    className={`group flex flex-col justify-between rounded-xl border border-[#E4E7EC] bg-white p-5 transition-shadow hover:shadow-md focus:outline-none focus:ring-2 focus:ring-[#087F5B] ${card.accent}`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-xs font-medium ${card.badgeClass}`}
+                        >
+                          {card.icon}
+                          {card.badgeText}
+                        </span>
+                        <span className="font-mono text-xs text-[#667085]">{card.id}</span>
+                      </div>
+                      <h3 className="mt-4 text-base font-semibold text-[#101828]">{card.title}</h3>
+                      <p className="mt-1.5 text-sm leading-relaxed text-[#667085]">
+                        {card.description}
+                      </p>
+                    </div>
+                    <div className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#087F5B] group-hover:underline">
+                      Inspect in workspace
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </section>
+          <LandingUploadSection patramLive={patramLive} maxUploadMb={maxUploadMb} />
+        </>
+      )}
 
       {/* SECTION 5 — HOW IT WORKS */}
       <section id="how-it-works" className="border-t border-[#E4E7EC] bg-white py-16 sm:py-20">

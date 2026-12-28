@@ -203,13 +203,15 @@ class BYOEExtractionAdapter:
                 )
             )
 
-        subtotal = parse_indian_number(data.get("subtotal")) or 0.0
-        gst_amount = parse_indian_number(data.get("gst_amount")) or 0.0
-        discount = parse_indian_number(data.get("discount")) or 0.0
-        total = parse_indian_number(data.get("total")) or 0.0
+        subtotal = parse_indian_number(data.get("subtotal"))
+        gst_amount = parse_indian_number(data.get("gst_amount"))
+        discount = parse_indian_number(data.get("discount"))
+        if discount is None:
+            discount = 0.0
+        total = parse_indian_number(data.get("total"))
         tax_rate = parse_indian_number(data.get("tax_rate"))
         if tax_rate is None:
-            tax_rate = 0.18 if subtotal == 0 else round(gst_amount / subtotal, 2)
+            tax_rate = 0.18 if not subtotal or gst_amount is None else round(gst_amount / subtotal, 2)
         if tax_rate > 1.0:
             tax_rate = round(tax_rate / 100.0, 4)
 
@@ -280,11 +282,11 @@ class BenchmarkPatramAdapter:
             date=initial["date"],
             gstin=initial.get("gstin"),
             line_items=line_items,
-            subtotal=float(initial["subtotal"]),
+            subtotal=float(initial["subtotal"]) if initial.get("subtotal") is not None else None,
             tax_rate=float(initial.get("tax_rate", 0.18)),
-            gst_amount=float(initial["gst_amount"]),
-            discount=float(initial.get("discount", 0.0)),
-            total=float(initial["total"]),
+            gst_amount=float(initial["gst_amount"]) if initial.get("gst_amount") is not None else None,
+            discount=float(initial.get("discount", 0.0)) if initial.get("discount") is not None else 0.0,
+            total=float(initial["total"]) if initial.get("total") is not None else None,
             raw_field_texts=initial.get("raw_field_texts", {}),
             field_bboxes=self.manifest.get("field_bboxes", {}),
         )
