@@ -16,6 +16,7 @@ class FieldStatus(str, Enum):
     CORRECTED = "CORRECTED"
     ABSTAINED = "ABSTAINED"
     SOURCE_DISCREPANCY = "SOURCE_DISCREPANCY"
+    UNVERIFIED = "UNVERIFIED"
 
 
 class BoundingBox(BaseModel):
@@ -25,9 +26,9 @@ class BoundingBox(BaseModel):
 
 
 class FieldChecks(BaseModel):
-    arithmetic: bool = True
-    visual_consistency: bool = True
-    cross_field: bool = True
+    arithmetic: bool | None = True
+    visual_consistency: bool | None = True
+    cross_field: bool | None = True
 
 
 class CounterfactualReading(BaseModel):

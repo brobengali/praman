@@ -95,8 +95,10 @@ def run_verification_pipeline(
     mode: PipelineMode = "B4",
     crops_dir: Path | None = None,
     image_url_prefix: str = "/static",
+    doc_image_url: str | None = None,
     thresholds: RiskThresholds | None = None,
     execution_mode: Literal["live", "recorded", "synthetic"] = "synthetic",
+    visual_verification_available: bool = True,
 ) -> VerificationResult:
     t0 = time.perf_counter()
     trace: list[str] = []
@@ -144,15 +146,12 @@ def run_verification_pipeline(
     abstained_fields: set[str] = set()
 
     # B4: Targeted counterfactual re-extraction ONLY on suspect fields
-    if mode == "B4" and cg_initial.suspect_fields:
+    if mode == "B4" and cg_initial.suspect_fields and visual_verification_available:
         for fname in cg_initial.suspect_fields:
             bbox = doc.field_bboxes.get(fname)
-            if not bbox:
-                # Fallback to invoice_total or first line bbox if missing
-                bbox = doc.field_bboxes.get("invoice_total", (400, 650, 620, 740))
 
             crop_paths: dict[str, Path] = {}
-            if crops_dir is not None and image_path.exists():
+            if bbox is not None and crops_dir is not None and image_path.exists():
                 crop_paths = generate_counterfactual_crops(
                     image_path=image_path,
                     bbox=bbox,
@@ -169,7 +168,7 @@ def run_verification_pipeline(
                     raw_text=format_inr(init_val) if isinstance(init_val, (int, float)) else str(init_val),
                     parsed_value=init_val,
                     confidence=0.72,
-                    image_url=f"{image_url_prefix}/docs/{doc_id}.png",
+                    image_url=doc_image_url or f"{image_url_prefix}/docs/{doc_id}.png",
                 )
             )
 
@@ -252,18 +251,21 @@ def run_verification_pipeline(
         cross_field_ok = arithmetic_ok
 
         readings = counterfactual_map.get(fname, [])
-        if readings:
+        if not visual_verification_available:
+            vis_agree = 0.75
+            vis_ok = False
+        elif readings:
             _, vis_agree, _ = compute_visual_consistency([r.parsed_value for r in readings[1:]])
             vis_ok = vis_agree >= 0.6 and fname not in abstained_fields
         else:
             vis_agree = 1.0 if arithmetic_ok else 0.75
             vis_ok = True
 
-        # In B0/B1/B2, pipeline blindly accepts without verification
+        # In B0/B1/B2, pipeline accepts without running verification checks
         if mode in ("B0", "B1", "B2"):
-            status = FieldStatus.ACCEPTED
-            risk = 0.10
-            checks = FieldChecks(arithmetic=True, visual_consistency=True, cross_field=True)
+            status = FieldStatus.UNVERIFIED
+            risk = 0.50
+            checks = FieldChecks(arithmetic=None, visual_consistency=None, cross_field=None)
         else:
             risk = compute_field_risk(
                 arithmetic_ok=arithmetic_ok,
@@ -333,7 +335,7 @@ def run_verification_pipeline(
         overall_risk=overall_risk,
         inference_calls=inference_calls,
         latency_ms=latency_ms,
-        image_url=f"{image_url_prefix}/docs/{doc_id}.png",
+        image_url=doc_image_url or f"{image_url_prefix}/docs/{doc_id}.png",
         fields=fields_out,
         constraint_graph=cg_final.snapshot,
         trace=trace,

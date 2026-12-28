@@ -79,7 +79,7 @@ def evaluate_mode(
                 if final_ok or f.status in (FieldStatus.ABSTAINED, FieldStatus.SOURCE_DISCREPANCY):
                     detected_or_corrected += 1
 
-            is_accepted = f.status in (FieldStatus.ACCEPTED, FieldStatus.CORRECTED)
+            is_accepted = f.status in (FieldStatus.ACCEPTED, FieldStatus.CORRECTED, FieldStatus.UNVERIFIED)
             if is_accepted:
                 accepted_fields += 1
                 if not final_ok:

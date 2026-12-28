@@ -37,6 +37,8 @@ export function BenchmarkView({ data, loading, error, split, onSplitChange, onRe
 
   const b3ToB4CovDelta =
     b4 && b3 ? +(b4.automatic_coverage - b3.automatic_coverage).toFixed(2) : null;
+  const reviewRate = b4 ? +(100 - b4.automatic_coverage).toFixed(1) : null;
+  const correctionAccuracy = b4 ? +(100 - b4.false_correction_rate).toFixed(2) : null;
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
@@ -147,21 +149,28 @@ export function BenchmarkView({ data, loading, error, split, onSplitChange, onRe
 
           <div className="rounded-md border border-zinc-200 bg-white p-4">
             <div className="text-xs font-semibold text-zinc-700">Automatic Coverage</div>
-            <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-zinc-900">
-              {b4.automatic_coverage.toFixed(1)}%
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="font-mono text-2xl font-semibold tabular-nums text-zinc-900">
+                {b4.automatic_coverage.toFixed(1)}%
+              </span>
+              {reviewRate !== null && (
+                <span className="font-mono text-xs tabular-nums text-zinc-500">
+                  ({reviewRate}% review rate)
+                </span>
+              )}
             </div>
             <p className="mt-1.5 text-xs text-zinc-500">
-              Percentage of fields accepted automatically without needing human review.
+              Fields accepted automatically vs. {reviewRate ?? "—"}% routed to human review.
             </p>
           </div>
 
           <div className="rounded-md border border-zinc-200 bg-white p-4">
-            <div className="text-xs font-semibold text-zinc-700">Field Accuracy</div>
+            <div className="text-xs font-semibold text-zinc-700">Correction Accuracy</div>
             <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-zinc-900">
-              {b4.field_accuracy.toFixed(2)}%
+              {correctionAccuracy !== null ? `${correctionAccuracy.toFixed(2)}%` : "—"}
             </div>
             <p className="mt-1.5 text-xs text-zinc-500">
-              Overall accuracy across all extracted fields before or after verification.
+              Share of Pramaan&apos;s automatic corrections that did not introduce a false change (false correction rate: {b4.false_correction_rate.toFixed(2)}%).
             </p>
           </div>
 

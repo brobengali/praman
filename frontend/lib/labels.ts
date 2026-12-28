@@ -17,6 +17,7 @@ export const STATUS_LABELS: Record<FieldStatus, string> = {
   ABSTAINED: "Needs Human Check",
   CORRECTED: "Corrected by Pramaan",
   ACCEPTED: "Verified",
+  UNVERIFIED: "Unverified",
 };
 
 export const MODE_LABELS: Record<PipelineMode, string> = {

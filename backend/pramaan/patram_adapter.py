@@ -68,18 +68,85 @@ class PatramVLMClient:
             resp.raise_for_status()
             return resp.json()["choices"][0]["message"]["content"]
 
+    @staticmethod
+    def _extract_json_dict(raw: str) -> dict[str, Any]:
+        text = raw.strip()
+        if text.startswith("```"):
+            lines = [ln for ln in text.splitlines() if not ln.strip().startswith("```")]
+            text = "\n".join(lines).strip()
+        try:
+            obj = json.loads(text)
+            if isinstance(obj, dict):
+                return obj
+        except json.JSONDecodeError:
+            start = text.find("{")
+            end = text.rfind("}")
+            if start != -1 and end > start:
+                obj = json.loads(text[start : end + 1])
+                if isinstance(obj, dict):
+                    return obj
+        raise ValueError("Model returned unreadable or non-JSON output.")
+
     def extract_document(self, image_path: Path, prompt_variant: str = "standard") -> ExtractedDocument:
         prompt = (
-            "Extract invoice/PO fields as strict JSON with keys: "
-            "doc_id, doc_type, vendor_name, invoice_number, date, gstin, "
-            "line_items (list of {description, quantity, unit_price, line_total}), "
-            "subtotal, tax_rate, gst_amount, discount, total."
+            "Extract invoice or purchase order fields as strict JSON with keys: "
+            "doc_id, doc_type ('gst_invoice' or 'purchase_order'), vendor_name, invoice_number, "
+            "date (YYYY-MM-DD), gstin, line_items (list of {description, quantity, unit_price, line_total}), "
+            "subtotal, tax_rate (decimal e.g. 0.18), gst_amount, discount, total. "
+            "If a field is unreadable or missing, return null rather than guessing."
         )
         if prompt_variant == "alt":
             prompt += " Pay special attention to Indian comma formatting (lakhs/crores) and decimal points."
         raw = self._chat_vision(image_path, prompt)
-        data = json.loads(raw)
-        return ExtractedDocument(**data)
+        data = self._extract_json_dict(raw)
+
+        parsed_items: list[LineItem] = []
+        for it in data.get("line_items") or []:
+            if not isinstance(it, dict):
+                continue
+            q = parse_indian_number(it.get("quantity")) or 0.0
+            up = parse_indian_number(it.get("unit_price")) or 0.0
+            lt = parse_indian_number(it.get("line_total"))
+            if lt is None:
+                lt = round(q * up, 2)
+            parsed_items.append(
+                LineItem(
+                    description=str(it.get("description") or "Line item"),
+                    quantity=q,
+                    unit_price=up,
+                    line_total=lt,
+                )
+            )
+
+        subtotal = parse_indian_number(data.get("subtotal")) or 0.0
+        gst_amount = parse_indian_number(data.get("gst_amount")) or 0.0
+        discount = parse_indian_number(data.get("discount")) or 0.0
+        total = parse_indian_number(data.get("total")) or 0.0
+        tax_rate_raw = parse_indian_number(data.get("tax_rate"))
+        tax_rate = tax_rate_raw if tax_rate_raw is not None else (0.18 if subtotal == 0 else round(gst_amount / subtotal, 2))
+        if tax_rate > 1.0:
+            tax_rate = round(tax_rate / 100.0, 4)
+
+        doc_type = data.get("doc_type")
+        if doc_type not in ("gst_invoice", "purchase_order"):
+            doc_type = "gst_invoice"
+
+        return ExtractedDocument(
+            doc_id=str(data.get("doc_id") or image_path.parent.name),
+            doc_type=doc_type,
+            vendor_name=str(data.get("vendor_name") or "Unknown Vendor"),
+            invoice_number=str(data.get("invoice_number") or "UNKNOWN"),
+            date=str(data.get("date") or ""),
+            gstin=data.get("gstin"),
+            line_items=parsed_items,
+            subtotal=subtotal,
+            tax_rate=tax_rate,
+            gst_amount=gst_amount,
+            discount=discount,
+            total=total,
+            raw_field_texts={k: str(v) for k, v in data.items() if v is not None},
+            field_bboxes={},
+        )
 
     def reextract_field(
         self,
@@ -89,15 +156,97 @@ class PatramVLMClient:
         prompt_variant: str = "standard",
     ) -> CounterfactualReading:
         prompt = (
-            f"Read ONLY the value for '{field_name}' from this cropped document region. "
+            f"Read ONLY the value for '{field_name}' from this document image/region. "
             "Return JSON: {\"raw_text\": \"...\", \"confidence\": 0.0-1.0}."
         )
         if prompt_variant == "alt":
             prompt += " Verify every digit and comma carefully."
         raw = self._chat_vision(image_path, prompt)
-        data = json.loads(raw)
+        data = self._extract_json_dict(raw)
         raw_text = str(data.get("raw_text", ""))
         parsed = parse_indian_number(raw_text)
+        return CounterfactualReading(
+            variant=variant,  # type: ignore[arg-type]
+            raw_text=raw_text,
+            parsed_value=parsed,
+            confidence=float(data.get("confidence", 0.85)),
+        )
+
+
+class BYOEExtractionAdapter:
+    """
+    Bring Your Own Extraction adapter when live Patram inference is unavailable.
+    Validates user-supplied extraction JSON and honestly marks visual re-reading as unavailable.
+    """
+
+    def __init__(self, doc_id: str, payload: dict[str, Any]) -> None:
+        self.doc_id = doc_id
+        self.payload = payload
+
+    def extract_document(self, image_path: Path, prompt_variant: str = "standard") -> ExtractedDocument:
+        data = self.payload
+        parsed_items: list[LineItem] = []
+        for it in data.get("line_items") or []:
+            if not isinstance(it, dict):
+                continue
+            q = parse_indian_number(it.get("quantity")) or 0.0
+            up = parse_indian_number(it.get("unit_price")) or 0.0
+            lt = parse_indian_number(it.get("line_total"))
+            if lt is None:
+                lt = round(q * up, 2)
+            parsed_items.append(
+                LineItem(
+                    description=str(it.get("description") or "Line item"),
+                    quantity=q,
+                    unit_price=up,
+                    line_total=lt,
+                )
+            )
+
+        subtotal = parse_indian_number(data.get("subtotal")) or 0.0
+        gst_amount = parse_indian_number(data.get("gst_amount")) or 0.0
+        discount = parse_indian_number(data.get("discount")) or 0.0
+        total = parse_indian_number(data.get("total")) or 0.0
+        tax_rate = parse_indian_number(data.get("tax_rate"))
+        if tax_rate is None:
+            tax_rate = 0.18 if subtotal == 0 else round(gst_amount / subtotal, 2)
+        if tax_rate > 1.0:
+            tax_rate = round(tax_rate / 100.0, 4)
+
+        doc_type = data.get("doc_type")
+        if doc_type not in ("gst_invoice", "purchase_order"):
+            doc_type = "gst_invoice"
+
+        return ExtractedDocument(
+            doc_id=self.doc_id,
+            doc_type=doc_type,
+            vendor_name=str(data.get("vendor_name") or "User-Provided Extraction"),
+            invoice_number=str(data.get("invoice_number") or self.doc_id),
+            date=str(data.get("date") or ""),
+            gstin=data.get("gstin"),
+            line_items=parsed_items,
+            subtotal=subtotal,
+            tax_rate=tax_rate,
+            gst_amount=gst_amount,
+            discount=discount,
+            total=total,
+            raw_field_texts={k: str(v) for k, v in data.items() if v is not None},
+            field_bboxes={},
+        )
+
+    def reextract_field(
+        self,
+        image_path: Path,
+        field_name: str,
+        variant: str,
+        prompt_variant: str = "standard",
+    ) -> CounterfactualReading:
+        return CounterfactualReading(
+            variant=variant,  # type: ignore[arg-type]
+            raw_text="Unavailable (BYOE mode)",
+            parsed_value=None,
+            confidence=0.0,
+        )
         return CounterfactualReading(
             variant=variant,  # type: ignore[arg-type]
             raw_text=raw_text,

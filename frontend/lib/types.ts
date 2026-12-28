@@ -2,7 +2,7 @@ export type PipelineMode = "B0" | "B1" | "B2" | "B3" | "B4";
 
 export type ExecutionMode = "live" | "recorded" | "synthetic";
 
-export type FieldStatus = "ACCEPTED" | "CORRECTED" | "ABSTAINED" | "SOURCE_DISCREPANCY";
+export type FieldStatus = "ACCEPTED" | "CORRECTED" | "ABSTAINED" | "SOURCE_DISCREPANCY" | "UNVERIFIED";
 
 export type VerificationDecision = "ACCEPT" | "RETRY" | "ABSTAIN";
 
@@ -51,9 +51,9 @@ export interface EvidenceBackedField {
   display_verified: string;
   status: FieldStatus;
   checks: {
-    arithmetic: boolean;
-    visual_consistency: boolean;
-    cross_field: boolean;
+    arithmetic: boolean | null;
+    visual_consistency: boolean | null;
+    cross_field: boolean | null;
   };
   evidence: {
     page: number;
